@@ -114,3 +114,7 @@ textarea{min-height:64px;resize:vertical}
 #toast.err{background:var(--hazard)}
 .photo{width:100%;border-radius:9px;display:block;border:1px solid var(--line)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* laporan tersimpan = terkunci (hanya lihat & bagikan) */
+body.locked #v-isi .lockhide{display:none!important}
+body.locked #v-isi input, body.locked #v-isi select, body.locked #v-isi textarea{background:#F4F5F1;color:var(--ink2)}

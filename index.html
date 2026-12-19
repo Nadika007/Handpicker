@@ -21,7 +21,7 @@
 <!-- ===================== LAPORAN ===================== -->
 <section class="view on" id="v-isi">
   <div class="banner" id="savedbanner" hidden>
-    <b>✓ Laporan tersimpan</b>
+    <b id="savedtitle">✓ Laporan tersimpan</b>
     <span id="savedinfo"></span>
     <div class="btnrow" style="margin:8px 0 0">
       <button class="btn hivis sm" id="share2" type="button">Kirim ke WhatsApp</button>
@@ -64,7 +64,7 @@
     <h2>DETAIL ANGKUTAN <span id="rowcount" class="muted">0 baris</span></h2>
     <div class="body">
       <div id="rows"></div>
-      <button class="btn hivis" id="addrow" type="button">+ Tambah baris angkutan</button>
+      <button class="btn hivis lockhide" id="addrow" type="button">+ Tambah baris angkutan</button>
       <p class="hint">1 artco = <b id="kgper">60</b> kg. Pisahkan baris per seam supaya rekapnya benar.</p>
     </div>
   </div>
@@ -77,11 +77,11 @@
       <div class="fld"><label>Dokumentasi</label>
         <input type="file" id="f-foto-camera" accept="image/*" capture="environment" hidden>
         <input type="file" id="f-foto-galeri" accept="image/*" hidden>
-        <div class="btnrow" style="margin-bottom:0">
+        <div class="btnrow lockhide" style="margin-bottom:0">
           <button class="btn ghost sm" id="btn-foto-camera" type="button">Ambil Foto</button>
           <button class="btn ghost sm" id="btn-foto-galeri" type="button">Pilih dari Galeri</button>
         </div>
-        <div id="fotoprev" hidden style="margin-top:9px"><img class="photo" id="fotoimg" alt="Dokumentasi"><button class="btn ghost sm" id="delfoto" type="button" style="margin-top:8px">Hapus foto</button></div>
+        <div id="fotoprev" hidden style="margin-top:9px"><img class="photo" id="fotoimg" alt="Dokumentasi"><button class="btn ghost sm lockhide" id="delfoto" type="button" style="margin-top:8px">Hapus foto</button></div>
         <p class="hint">Foto dikompres lalu ikut terkirim saat ada sinyal.</p>
       </div>
     </div>
@@ -89,12 +89,12 @@
 
   <div class="cardwrap"><canvas id="kartu"></canvas></div>
 
-  <button class="btn primary" id="save" type="button">Simpan laporan</button>
+  <button class="btn primary lockhide" id="save" type="button">Simpan laporan</button>
   <div class="btnrow">
     <button class="btn hivis sm" id="share" type="button">Kirim ke WhatsApp</button>
     <button class="btn ghost sm" id="dl" type="button">Simpan gambar</button>
   </div>
-  <button class="btn ghost" id="reset" type="button">Kosongkan formulir</button>
+  <button class="btn ghost lockhide" id="reset" type="button">Kosongkan formulir</button>
 </section>
 
 <!-- ===================== RIWAYAT ===================== -->
@@ -143,8 +143,7 @@
     <h2>DATA DI HP</h2>
     <div class="body">
       <p class="note" id="stat">—</p>
-      <a class="btn ghost" href="dashboard.html">Buka Dashboard</a>
-      <button class="btn danger" id="wipe" type="button">Hapus semua data di HP ini</button>
+      <p class="note">Laporan yang sudah disimpan tidak bisa diubah atau dihapus dari HP. Koreksi dan penghapusan dilakukan QC lewat dashboard. Riwayat laporan terkirim yang lebih dari 30 hari dibersihkan otomatis dari HP.</p>
     </div>
   </div>
 </section>

@@ -109,6 +109,7 @@ function paintRows(){
     box.appendChild(el);
   });
   $("#rowcount").textContent = form.rows.length + " baris";
+  if(typeof locked !== "undefined" && locked) setLocked(true);
 }
 function paintTotals(){
   $("#tArtco").textContent = totalArtco(form);
@@ -116,7 +117,7 @@ function paintTotals(){
   $("#kgper").textContent = kgArtco();
 }
 function refresh(){ paintTotals(); drawCard(); }
-function paintAll(){ paintHeader(); paintRows(); refresh(); }
+function paintAll(){ paintHeader(); paintRows(); refresh(); if(locked) setLocked(true); }
 
 $("#rows").addEventListener("input", e => {
   const t = e.target; if(!t.dataset.k) return;
@@ -347,11 +348,9 @@ $("#save").onclick = async () => {
   if(totalArtco(form) === 0 && !confirm("Total artco 0. Tetap simpan?")) return;
   isSaving = true; $("#save").disabled = true;
   try{
-    const i = ENTRIES.findIndex(e => e.id === form.id);
-    const existing = i >= 0 ? ENTRIES[i] : null;
+    if(locked || ENTRIES.some(e => e.id === form.id)) return toast("Laporan ini sudah tersimpan & terkunci", true);
+    const i = -1, existing = null;
     const snapshot = formSnapshot(form);
-    const sama = !!(existing && existing._snapshot === snapshot && (existing.foto||null) === (fotoData||null));
-    if(sama && existing.synced){ toast("Tidak ada perubahan — laporan sudah terkirim"); showSaved(existing); return; }
 
     const rec = JSON.parse(JSON.stringify(form));
     // buang baris kosong total
@@ -371,7 +370,7 @@ $("#save").onclick = async () => {
     if(i >= 0) ENTRIES[i] = rec; else ENTRIES.unshift(rec);
     await persist();
     openedForEdit = false;
-    paintList(); paintBadge(); showSaved(rec);
+    paintList(); paintBadge(); showSaved(rec, true);
     toast(HPK.isDemo() ? "Tersimpan di HP (mode demo)" : "Laporan tersimpan di HP");
     trySync();
   }catch(e){
@@ -380,15 +379,25 @@ $("#save").onclick = async () => {
     isSaving = false; $("#save").disabled = false;
   }
 };
-function showSaved(rec){
-  $("#savedinfo").textContent = `${rec.tanggal} · Shift ${rec.shift} · ${rec.totalArtco} artco. Tekan "Laporan baru" sebelum mengisi laporan berikutnya.`;
+/* Laporan yang sudah disimpan TERKUNCI di HP: hanya bisa dilihat & dibagikan ke WA.
+   Edit/hapus hanya oleh QC lewat dashboard. */
+let locked = false;
+function setLocked(on){
+  locked = on;
+  document.body.classList.toggle("locked", on);
+  $$("#v-isi input, #v-isi select, #v-isi textarea, #v-isi .seg button, #v-isi .stepper button, #v-isi .rowcard .del").forEach(el => el.disabled = on);
+  $("#editinfo").textContent = on ? "TERKUNCI — KOREKSI LEWAT QC" : "";
+}
+function showSaved(rec, baru){
+  $("#savedtitle").textContent = baru ? "✓ Laporan tersimpan" : "Laporan tersimpan (hanya lihat)";
+  $("#savedinfo").textContent = `${rec.tanggal} · Shift ${rec.shift} · ${rec.totalArtco} artco. Laporan ini terkunci — kalau ada yang salah, minta QC mengoreksi lewat dashboard. Tekan "Laporan baru" untuk mengisi laporan berikutnya.`;
   $("#savedbanner").hidden = false;
-  $("#editinfo").textContent = "MENGEDIT LAPORAN TERSIMPAN";
+  setLocked(true);
   window.scrollTo({top:0, behavior:"smooth"});
 }
 function startNew(keep){
   form = blankForm(keep ? form : null); setFoto(null); openedForEdit = false;
-  $("#savedbanner").hidden = true; paintAll();
+  $("#savedbanner").hidden = true; setLocked(false); paintAll();
 }
 $("#newrep").onclick = () => { startNew(true); toast("Formulir baru — kepala laporan dipertahankan"); };
 $("#reset").onclick = () => { if(confirm("Kosongkan formulir?")) startNew(false); };
@@ -410,7 +419,7 @@ function paintList(){
         </div>
       </div>
       <div class="n">${num(e.totalArtco)}<small>ARTCO</small></div>
-      <button class="btn ghost sm" style="width:auto;padding:8px 10px" data-edit="${esc(e.id)}">Buka</button>
+      <button class="btn ghost sm" style="width:auto;padding:8px 10px" data-edit="${esc(e.id)}">Lihat</button>
     </div>`).join("");
 }
 $("#list").addEventListener("click", e => {
@@ -418,10 +427,8 @@ $("#list").addEventListener("click", e => {
   const rec = ENTRIES.find(x => x.id === b.dataset.edit); if(!rec) return;
   form = JSON.parse(JSON.stringify(rec));
   ["foto","pelapor","regu","device","kgArtco","totalArtco","totalKg","areaNama","dibuat","diubah","_snapshot","synced","fotoSynced","fotoUrl"].forEach(k=>delete form[k]);
-  setFoto(rec.foto || null); openedForEdit = true;
-  $("#savedbanner").hidden = true;
-  paintAll(); go("isi");
-  toast("Laporan dibuka — perubahan akan memperbarui laporan ini");
+  setFoto(rec.foto || null);
+  paintAll(); go("isi"); showSaved(rec, false);
 });
 function paintBadge(){
   const n = ENTRIES.filter(e=>!e.synced || (e.foto && !e.fotoSynced)).length;
@@ -521,11 +528,7 @@ $("#testcfg").onclick = async () => {
   try{ const j = await HPK.call("ping"); toast("Server OK" + (j.nama ? " — " + j.nama : "")); fetchMasters(true); }
   catch(e){ toast(e.message, true); }
 };
-$("#wipe").onclick = async () => {
-  const pend = ENTRIES.filter(e=>!e.synced).length;
-  if(!confirm((pend?`${pend} laporan BELUM terkirim dan akan hilang.\n`:"") + "Hapus SEMUA laporan di HP ini?")) return;
-  ENTRIES = []; await persist(); paintList(); paintBadge(); toast("Data dihapus");
-};
+
 function paintWho(){ $("#who").textContent = [ID.nama || "nama belum diisi", ID.regu].filter(Boolean).join(" · "); }
 function paintStat(){
   const pend = ENTRIES.filter(e=>!e.synced).length;
@@ -552,6 +555,10 @@ $$(".tabs button").forEach(b => b.onclick = () => go(b.dataset.v));
   ID = Object.assign(ID, (await Store.get("id")) || {});
   if(!ID.deviceId){ ID.deviceId = "HP-" + uid().slice(-5).toUpperCase(); await Store.set("id", ID); }
   ENTRIES = (await Store.get("entries")) || [];
+  // bersihkan riwayat lama yang sudah terkirim (> 30 hari) supaya HP tidak penuh
+  const batas = Date.now() - 30*864e5, sebelum = ENTRIES.length;
+  ENTRIES = ENTRIES.filter(e => !(e.synced && (!e.foto || e.fotoSynced) && Date.parse(e.dibuat || e.tanggal) < batas));
+  if(ENTRIES.length !== sebelum) await Store.set("entries", ENTRIES);
   if(HPK.isDemo()) MASTERS = HPK.localMasters();
   else { const m = await Store.get("masters"); if(m) MASTERS = HPK.normMasters(m); }
 
