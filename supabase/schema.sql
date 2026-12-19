@@ -103,6 +103,12 @@ begin
   end loop;
 end $$;
 
+-- hak akses tabel (proyek Supabase baru tidak lagi memberi izin otomatis)
+grant usage on schema public to anon, authenticated;
+grant select, insert, update on laporan to anon, authenticated;
+grant select on m_area, m_seam, m_blok, param to anon;
+grant select, insert, update, delete on m_area, m_seam, m_blok, param to authenticated;
+
 -- view mengikuti hak pembaca
 alter view v_detail set (security_invoker = true);
 alter view v_rekap  set (security_invoker = true);
@@ -127,3 +133,5 @@ insert into m_area (id, nama, lokasi) values
   ('PIT-AFU','Pit Alfa Utara','PIT'),
   ('PORT-BS','Port Bima Sakti','PORT')
 on conflict do nothing;
+
+grant select on v_detail, v_rekap to anon, authenticated;
