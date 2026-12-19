@@ -94,6 +94,7 @@ function paintTab(){
   if(TAB==="peta") paintMap();
   if(TAB==="matriks") paintMatrix();
   if(TAB==="laporan") paintReports();
+  if(TAB==="foto") paintGallery();
 }
 
 /* ---------------- agregasi ---------------- */
@@ -268,25 +269,39 @@ $("#m-copy").onclick = async () => {
   try{ await navigator.clipboard.writeText(txt); toast(`Disalin ${days().length} baris × ${MASTERS.seams.length*2} kolom — tempel di sel C6 sheet ${MLOK}`); }
   catch(e){ toast("Clipboard ditolak browser — pakai Unduh Excel", true); }
 };
+/* Excel/CSV = DATA saja. Foto, catatan, cuaca, pelapor, dll. dilihat di dashboard (tab Laporan & Foto). */
 function rawRows(){
   const out = [];
-  ALL.forEach(e => (e.rows||[]).forEach(r => out.push({
-    ID:e.id, TANGGAL:e.tanggal, SHIFT:num(e.shift), LOKASI:e.lokasi, AREA:areaName(e.area, e.areaNama), JETTY:e.jetty||"",
-    JAM_KERJA:r.jam||"", ARTCO:num(r.artco), KG:num(r.artco)*kg(), SEAM:seamName(r.seam), BLOK:r.blok||"", SLOT:r.slot||"", KETERANGAN:r.ket||"",
-    CUACA:e.cuaca||"", TIM:num(e.tim), MATERIAL:e.material||"", CATATAN:e.catatan||"", PELAPOR:e.pelapor||"", REGU:e.regu||"", FOTO:e.fotoUrl||""
-  })));
-  return out.sort((a,b) => (a.TANGGAL+a.SHIFT).localeCompare(b.TANGGAL+b.SHIFT));
+  ALL.forEach(e => (e.rows||[]).forEach(r => { const a = num(r.artco); if(!a) return; out.push({
+    TANGGAL:e.tanggal, SHIFT:num(e.shift), LOKASI:e.lokasi, AREA:areaName(e.area, e.areaNama), JETTY:e.jetty||"",
+    SEAM:seamName(r.seam), BLOK:r.blok||"", SLOT:r.slot||"", JAM_KERJA:r.jam||"", ARTCO:a, KG:a*num(e.kgArtco||kg()), KETERANGAN:r.ket||""
+  }); }));
+  return out.sort((a,b) => (a.TANGGAL+a.SHIFT+a.LOKASI).localeCompare(b.TANGGAL+b.SHIFT+b.LOKASI));
 }
+const toDate = s => { const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d); };
 $("#m-xlsx").onclick = () => {
   if(!window.XLSX) return toast("Butuh koneksi internet untuk membuat Excel", true);
   const wb = XLSX.utils.book_new(), seams = MASTERS.seams;
   ["PIT","PORT"].forEach(lok => {
     const m = buildMatrix(lok);
     const aoa = [["TANGGAL", ...seams.flatMap(s => ["SEAM "+s.nama+" SH1", "SEAM "+s.nama+" SH2"]), "TOTAL ARTCO", "TON"]];
-    days().forEach(d => { const vals = seams.flatMap(s => [cell(m,d,s.id,1), cell(m,d,s.id,2)]); const t = vals.reduce((a,b)=>a+b,0); aoa.push([d, ...vals, t, +(t*kg()/1000).toFixed(2)]); });
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), lok);
+    const ds = days(), nCol = seams.length*2 + 2;
+    const tot = new Array(nCol).fill(0);
+    ds.forEach(d => {
+      const vals = seams.flatMap(s => [cell(m,d,s.id,1), cell(m,d,s.id,2)]);
+      const t = vals.reduce((a,b)=>a+b,0), ton = +(t*kg()/1000).toFixed(3);
+      [...vals, t, ton].forEach((v,i) => tot[i] += v);
+      aoa.push([toDate(d), ...vals, t, ton]);
+    });
+    aoa.push(["TOTAL", ...tot.map((v,i) => i===nCol-1 ? +v.toFixed(3) : v)]);
+    const ws = XLSX.utils.aoa_to_sheet(aoa, { cellDates:true, dateNF:"dd/mm/yyyy" });
+    ws["!cols"] = [{ wch:12 }, ...aoa[0].slice(1).map(h => ({ wch:Math.max(9, h.length+2) }))];
+    XLSX.utils.book_append_sheet(wb, ws, lok);
   });
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rawRows()), "DATA");
+  const data = rawRows().map(r => ({ ...r, TANGGAL:toDate(r.TANGGAL) }));
+  const wsD = XLSX.utils.json_to_sheet(data.length ? data : [{TANGGAL:"",SHIFT:"",LOKASI:"",AREA:"",JETTY:"",SEAM:"",BLOK:"",SLOT:"",JAM_KERJA:"",ARTCO:"",KG:"",KETERANGAN:""}], { cellDates:true, dateNF:"dd/mm/yyyy" });
+  wsD["!cols"] = [12,7,8,22,14,8,10,8,11,8,9,24].map(w => ({ wch:w }));
+  XLSX.utils.book_append_sheet(wb, wsD, "DATA");
   XLSX.writeFile(wb, `Rekap_Handpicker_${$("#d-dari").value}_sd_${$("#d-sampai").value}.xlsx`);
 };
 $("#m-csv").onclick = () => {
@@ -310,10 +325,25 @@ function paintReports(){
     : `<tr><td colspan="10"><div class="empty-state">Tidak ada laporan.</div></td></tr>`) + "</tbody>";
 }
 $("#l-cari").oninput = paintReports;
+function fotoSrc(e, thumb){ return e.fotoUrl ? (/supabase\.co/.test(e.fotoUrl) ? e.fotoUrl : driveImg(e.fotoUrl)) : (e.foto || ""); }
+function paintGallery(){
+  const list = VIEW.filter(e => e.fotoUrl || e.foto).sort((a,b) => (b.tanggal+b.shift).localeCompare(a.tanggal+a.shift));
+  $("#g-info").textContent = `${list.length} foto dari ${VIEW.length} laporan`;
+  $("#gallery").innerHTML = list.length ? list.map(e => `
+    <figure class="gcard" data-id="${esc(e.id)}">
+      <img loading="lazy" src="${esc(fotoSrc(e))}" alt="Foto ${esc(areaName(e.area,e.areaNama))} ${esc(e.tanggal)}">
+      <figcaption><b>${esc(e.tanggal.slice(8))}/${esc(e.tanggal.slice(5,7))} · SH ${esc(e.shift)} · ${esc(e.lokasi)}</b>
+        <span>${esc(areaName(e.area,e.areaNama))} · ${fmt(e.totalArtco)} artco</span>
+        ${e.catatan ? `<span class="c">${esc(e.catatan)}</span>` : ""}</figcaption>
+    </figure>`).join("") : `<div class="empty-state">Belum ada foto pada periode ini.</div>`;
+}
+$("#gallery").addEventListener("click", e => { const f = e.target.closest("[data-id]"); if(f) openDetail(f.dataset.id); });
 $("#l-tabel").addEventListener("click", e => {
-  const tr = e.target.closest("[data-id]"); if(!tr) return;
-  const r = ALL.find(x => x.id === tr.dataset.id); if(!r) return;
-  const foto = r.fotoUrl ? driveImg(r.fotoUrl) : (r.foto || "");
+  const tr = e.target.closest("[data-id]"); if(tr) openDetail(tr.dataset.id);
+});
+function openDetail(id){
+  const r = ALL.find(x => x.id === id); if(!r) return;
+  const foto = fotoSrc(r);
   $("#mbody").innerHTML = `<h3>${esc(r.lokasi)} · ${esc(areaName(r.area,r.areaNama))}</h3>
     <div class="meta">${esc(r.tanggal)} · Shift ${esc(r.shift)} · ${esc(r.jam||"")} · ${esc(r.cuaca||"")}${r.jetty?" · Jetty "+esc(r.jetty):""}<br>
     Pelapor: ${esc(r.pelapor||"—")} ${r.regu?"("+esc(r.regu)+")":""} · Tim ${esc(r.tim)} orang · ${esc(r.material||"")} · ID ${esc(r.id)}</div>
@@ -322,9 +352,9 @@ $("#l-tabel").addEventListener("click", e => {
     <tr class="tot"><td>TOTAL</td><td>${fmt(r.totalArtco)}</td><td colspan="4">${fmt(num(r.totalArtco)*num(r.kgArtco||kg()))} kg</td></tr></table></div>
     ${r.catatan ? `<p class="note" style="margin-top:10px"><b>Catatan:</b> ${esc(r.catatan)}</p>` : ""}
     ${foto ? `<img src="${esc(foto)}" alt="Dokumentasi">` : ""}
-    ${r.fotoUrl ? `<p class="hint"><a href="${esc(r.fotoUrl)}" target="_blank" rel="noopener">Buka foto di Google Drive ↗</a></p>` : ""}`;
+    ${r.fotoUrl ? `<p class="hint"><a href="${esc(r.fotoUrl)}" target="_blank" rel="noopener">Buka foto ukuran penuh ↗</a></p>` : ""}`;
   $("#modal").hidden = false;
-});
+}
 function driveImg(url){
   const m = /[-\w]{25,}/.exec(url||""); return m ? `https://drive.google.com/thumbnail?id=${m[0]}&sz=w1200` : url;
 }

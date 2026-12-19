@@ -80,3 +80,11 @@ main.wide{max-width:1280px;padding:14px}
   .filters .fgrp{min-width:46%}
   .search{min-width:0;width:100%}
 }
+
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.gcard{margin:0;background:#FCFCFA;border:1px solid var(--line);border-radius:11px;overflow:hidden;cursor:pointer}
+.gcard:hover{border-color:var(--ink)}
+.gcard img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#EEF0EC}
+.gcard figcaption{padding:9px 11px;font-size:12px;display:flex;flex-direction:column;gap:2px}
+.gcard figcaption b{font-family:var(--data);font-size:11px;letter-spacing:.04em}
+.gcard figcaption .c{color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
