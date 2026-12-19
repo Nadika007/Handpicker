@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#15171B">
+<title>HANDPICKER — Dashboard</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/dash.css">
+</head>
+<body class="dash">
+<div class="top">
+  <div class="brand"><b>HANDPICKER</b><span>DASHBOARD QC</span></div>
+  <span class="pill demo" id="demopill" hidden>MODE DEMO</span>
+  <a class="pill on" href="index.html" style="text-decoration:none">APLIKASI LAPANGAN ↗</a>
+</div>
+
+<div class="filters">
+  <div class="fgrp"><label for="d-dari">Dari</label><input type="date" id="d-dari"></div>
+  <div class="fgrp"><label for="d-sampai">Sampai</label><input type="date" id="d-sampai"></div>
+  <div class="fgrp"><label>Lokasi</label>
+    <div class="seg" id="d-lok"><button type="button" data-v="ALL">SEMUA</button><button type="button" data-v="PIT">PIT</button><button type="button" data-v="PORT">PORT</button></div>
+  </div>
+  <div class="fgrp quick">
+    <button class="chip" data-q="bulan">Bulan ini</button><button class="chip" data-q="7">7 hari</button><button class="chip" data-q="kemarin">Bulan lalu</button>
+  </div>
+  <button class="btn primary sm" id="reload" type="button">Muat ulang</button>
+  <span class="hint" id="loadinfo"></span>
+</div>
+
+<nav class="dtabs" role="tablist">
+  <button data-t="ringkasan" aria-current="true">RINGKASAN</button>
+  <button data-t="peta">PETA AREA</button>
+  <button data-t="matriks">MATRIKS REKAP</button>
+  <button data-t="laporan">LAPORAN</button>
+  <button data-t="setelan">SETELAN DATABASE</button>
+</nav>
+
+<main class="wide">
+<!-- ===================== RINGKASAN ===================== -->
+<section class="dview on" id="t-ringkasan">
+  <div class="kpis">
+    <div class="kpi"><span class="k">TOTAL ARTCO</span><span class="v" id="k-artco">0</span><span class="s" id="k-artco-s"></span></div>
+    <div class="kpi"><span class="k">PARTING TERANGKUT</span><span class="v" id="k-ton">0</span><span class="s">ton</span></div>
+    <div class="kpi"><span class="k">CAPAIAN vs PLAN</span><span class="v" id="k-ach">—</span><span class="s" id="k-ach-s"></span></div>
+    <div class="kpi"><span class="k">LAPORAN MASUK</span><span class="v" id="k-lap">0</span><span class="s" id="k-lap-s"></span></div>
+  </div>
+  <div class="panel">
+    <h3>Artco per hari <span class="legend"><i style="background:var(--s1)"></i>Shift 1 <i style="background:var(--s2)"></i>Shift 2 <i class="dash"></i>Plan</span></h3>
+    <div class="chartbox tall"><canvas id="c-harian"></canvas></div>
+  </div>
+  <div class="grid2w">
+    <div class="panel"><h3>Per area</h3><div class="chartbox" id="cb-area"><canvas id="c-area"></canvas></div></div>
+    <div class="panel"><h3>Per seam</h3><div class="chartbox" id="cb-seam"><canvas id="c-seam"></canvas></div></div>
+  </div>
+  <div class="panel"><h3>Per shift &amp; cuaca</h3><div class="minitable" id="t-shift"></div></div>
+</section>
+
+<!-- ===================== PETA ===================== -->
+<section class="dview" id="t-peta">
+  <div class="mapwrap">
+    <div id="map"></div>
+    <div class="maplist panel" id="maplist"></div>
+  </div>
+  <p class="hint">Titik area diambil dari koordinat (lat/lng) di Setelan Database. Kalau ada file <code>data/areas.geojson</code> di repo (properti <code>id</code> = ID area), batas area digambar sebagai poligon. Ukuran lingkaran = jumlah artco periode terpilih.</p>
+</section>
+
+<!-- ===================== MATRIKS ===================== -->
+<section class="dview" id="t-matriks">
+  <div class="panel">
+    <h3>Rekap untuk Excel
+      <span class="seg sm" id="m-lok"><button type="button" data-v="PIT" aria-pressed="true">PIT</button><button type="button" data-v="PORT">PORT</button></span>
+    </h3>
+    <div class="btnrow3">
+      <button class="btn hivis sm" id="m-copy" type="button">Salin angka (tempel ke sel C6)</button>
+      <button class="btn primary sm" id="m-xlsx" type="button">Unduh Excel (.xlsx)</button>
+      <button class="btn ghost sm" id="m-csv" type="button">Unduh CSV data mentah</button>
+    </div>
+    <div class="scroll"><table class="tbl" id="pivot"></table></div>
+    <p class="hint">Kolom = seam di Setelan Database × shift 1, 2. Isi sama dengan blok PIT!C6 / PORT!C6 di workbook Report Handpicker.</p>
+  </div>
+</section>
+
+<!-- ===================== LAPORAN ===================== -->
+<section class="dview" id="t-laporan">
+  <div class="panel">
+    <h3>Daftar laporan <input id="l-cari" placeholder="Cari area, pelapor, catatan…" class="search"></h3>
+    <div class="scroll"><table class="tbl left" id="l-tabel"></table></div>
+  </div>
+</section>
+
+<!-- ===================== SETELAN ===================== -->
+<section class="dview" id="t-setelan">
+  <div class="grid2w">
+    <div class="panel">
+      <h3>Server</h3>
+      <div class="fld"><label for="s-url">Supabase Project URL</label><input id="s-url" placeholder="https://xxxx.supabase.co — kosongkan = mode demo" autocomplete="off"></div>
+      <div class="fld"><label for="s-key">Anon / publishable key</label><input id="s-key" autocomplete="off"></div>
+      <div class="btnrow">
+        <button class="btn primary sm" id="s-save" type="button">Simpan</button>
+        <button class="btn ghost sm" id="s-test" type="button">Tes koneksi</button>
+      </div>
+      <p class="hint">Alamat & kunci disimpan di browser ini dan ikut dipakai aplikasi lapangan di perangkat yang sama. Untuk semua HP, isi di <code>js/config.js</code>.</p>
+      <div class="divider"></div>
+      <div id="loginbox">
+        <p class="note" id="loginstat">Login QC diperlukan untuk menyimpan database master.</p>
+        <div class="grid2" id="loginform">
+          <div class="fld"><label for="s-email">Email QC</label><input id="s-email" type="email" autocomplete="username"></div>
+          <div class="fld"><label for="s-pass">Password</label><input id="s-pass" type="password" autocomplete="current-password"></div>
+        </div>
+        <button class="btn ghost sm" id="s-login" type="button">Login</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Parameter</h3>
+      <div class="grid3">
+        <div class="fld"><label for="p-kg">Berat 1 artco (kg)</label><input type="number" id="p-kg" min="1"></div>
+        <div class="fld"><label for="p-pit">Plan PIT (artco/hari)</label><input type="number" id="p-pit" min="0"></div>
+        <div class="fld"><label for="p-port">Plan PORT (artco/hari)</label><input type="number" id="p-port" min="0"></div>
+      </div>
+      <p class="hint">Plan dipakai untuk garis plan di grafik dan persen capaian.</p>
+      <div id="demotools">
+        <div class="divider"></div>
+        <p class="note"><b>Mode demo.</b> Data contoh hanya ada di browser ini, untuk mencoba tampilan dashboard.</p>
+        <div class="btnrow">
+          <button class="btn ghost sm" id="demo-gen" type="button">Buat data contoh</button>
+          <button class="btn ghost sm" id="demo-del" type="button">Hapus data contoh</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3>Area <button class="btn ghost sm inline" data-add="areas" type="button">+ Area</button></h3>
+    <div class="scroll"><table class="tbl edit" id="e-areas"></table></div>
+    <p class="hint">ID jangan diubah setelah dipakai di laporan. Lat/Lng desimal (mis. -0.9512 dan 114.8921) untuk titik di peta.</p>
+  </div>
+  <div class="grid2w">
+    <div class="panel">
+      <h3>Seam <button class="btn ghost sm inline" data-add="seams" type="button">+ Seam</button></h3>
+      <div class="scroll"><table class="tbl edit" id="e-seams"></table></div>
+    </div>
+    <div class="panel">
+      <h3>Blok <button class="btn ghost sm inline" data-add="bloks" type="button">+ Blok</button></h3>
+      <div class="scroll"><table class="tbl edit" id="e-bloks"></table></div>
+    </div>
+  </div>
+  <button class="btn primary" id="m-save" type="button">Simpan database master</button>
+</section>
+</main>
+
+<div class="modal" id="modal" hidden><div class="mbox"><button class="mclose" id="mclose" aria-label="Tutup">&times;</button><div id="mbody"></div></div></div>
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/dashboard.js"></script>
+</body>
+</html>

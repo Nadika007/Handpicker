@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15171B">
+<title>HANDPICKER — Laporan Harian</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="top">
+  <div class="brand"><b>HANDPICKER</b><span id="who">—</span></div>
+  <span class="pill demo" id="demopill" hidden>DEMO</span>
+  <div class="pill off" id="netpill"><i class="dot"></i><span id="nettext">OFFLINE</span></div>
+</div>
+
+<main>
+<!-- ===================== LAPORAN ===================== -->
+<section class="view on" id="v-isi">
+  <div class="banner" id="savedbanner" hidden>
+    <b>✓ Laporan tersimpan</b>
+    <span id="savedinfo"></span>
+    <div class="btnrow" style="margin:8px 0 0">
+      <button class="btn hivis sm" id="share2" type="button">Kirim ke WhatsApp</button>
+      <button class="btn primary sm" id="newrep" type="button">Laporan baru</button>
+    </div>
+  </div>
+
+  <div class="tally">
+    <div><span class="k">TOTAL ARTCO</span><span class="v" id="tArtco">0</span></div>
+    <div><span class="k">PARTING TERANGKUT</span><span class="v" id="tKg">0 <span class="u">kg</span></span></div>
+  </div>
+
+  <div class="sect">
+    <h2>KEPALA LAPORAN <span class="hint" id="editinfo"></span></h2>
+    <div class="body">
+      <div class="grid2">
+        <div class="fld"><label for="f-tgl">Tanggal</label><input type="date" id="f-tgl"></div>
+        <div class="fld"><label for="f-hari">Hari</label><input id="f-hari" readonly class="ro"></div>
+      </div>
+      <div class="fld"><label>Shift</label>
+        <div class="seg" id="f-shift"><button type="button" data-v="1">SHIFT 1</button><button type="button" data-v="2">SHIFT 2</button></div>
+      </div>
+      <div class="fld"><label for="f-jam">Jam kerja shift</label><input id="f-jam" placeholder="06.00-18.00 WIB"></div>
+      <div class="fld"><label>Cuaca</label>
+        <div class="seg" id="f-cuaca">
+          <button type="button" data-v="CERAH">CERAH</button><button type="button" data-v="MENDUNG">MENDUNG</button><button type="button" data-v="HUJAN">HUJAN</button>
+        </div>
+      </div>
+      <div class="fld"><label>Lokasi</label>
+        <div class="seg" id="f-lokasi"><button type="button" data-v="PIT">PIT</button><button type="button" data-v="PORT">PORT</button></div>
+      </div>
+      <div class="fld"><label for="f-area">Area</label><select id="f-area"></select>
+        <div class="hint">Daftar area diatur QC di Dashboard → Setelan, lalu tersimpan di HP untuk dipakai offline.</div>
+      </div>
+      <div class="fld" id="jettyfld"><label for="f-jetty">Jetty</label><input id="f-jetty" placeholder="mis. BIMA/SAKTI"></div>
+    </div>
+  </div>
+
+  <div class="sect">
+    <h2>DETAIL ANGKUTAN <span id="rowcount" class="muted">0 baris</span></h2>
+    <div class="body">
+      <div id="rows"></div>
+      <button class="btn hivis" id="addrow" type="button">+ Tambah baris angkutan</button>
+      <p class="hint">1 artco = <b id="kgper">60</b> kg. Pisahkan baris per seam supaya rekapnya benar.</p>
+    </div>
+  </div>
+
+  <div class="sect">
+    <h2>PENUTUP</h2>
+    <div class="body">
+      <div class="grid2">
+        <div class="fld"><label for="f-tim">Jumlah tim (orang)</label><input type="number" id="f-tim" min="0" inputmode="numeric"></div>
+        <div class="fld"><label for="f-planparting">Plan parting (artco)</label><input type="number" id="f-planparting" min="0" inputmode="numeric"></div>
+      </div>
+      <div class="fld"><label for="f-mat">Material</label><input id="f-mat" list="mats"><datalist id="mats">
+        <option>Boulder/Clay</option><option>Boulder</option><option>Clay</option><option>Parting</option><option>Kayu</option></datalist></div>
+      <div class="fld"><label for="f-cat">Catatan</label><textarea id="f-cat" placeholder="Kendala, temuan, atau keterangan lain"></textarea></div>
+      <div class="fld"><label>Dokumentasi</label>
+        <input type="file" id="f-foto-camera" accept="image/*" capture="environment" hidden>
+        <input type="file" id="f-foto-galeri" accept="image/*" hidden>
+        <div class="btnrow" style="margin-bottom:0">
+          <button class="btn ghost sm" id="btn-foto-camera" type="button">Ambil Foto</button>
+          <button class="btn ghost sm" id="btn-foto-galeri" type="button">Pilih dari Galeri</button>
+        </div>
+        <div id="fotoprev" hidden style="margin-top:9px"><img class="photo" id="fotoimg" alt="Dokumentasi"><button class="btn ghost sm" id="delfoto" type="button" style="margin-top:8px">Hapus foto</button></div>
+        <p class="hint">Foto dikompres lalu ikut terkirim saat ada sinyal.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="cardwrap"><canvas id="kartu"></canvas></div>
+
+  <button class="btn primary" id="save" type="button">Simpan laporan</button>
+  <div class="btnrow">
+    <button class="btn hivis sm" id="share" type="button">Kirim ke WhatsApp</button>
+    <button class="btn ghost sm" id="dl" type="button">Simpan gambar</button>
+  </div>
+  <button class="btn ghost" id="reset" type="button">Kosongkan formulir</button>
+</section>
+
+<!-- ===================== RIWAYAT ===================== -->
+<section class="view" id="v-riwayat">
+  <div class="sect">
+    <h2>ANTREAN &amp; RIWAYAT</h2>
+    <div class="body">
+      <p class="note">Laporan tersimpan di HP walau tanpa sinyal, dan terkirim otomatis begitu ada sinyal. Laporan yang diedit akan <b>memperbarui</b> data di server, tidak membuat data dobel.</p>
+      <button class="btn primary" id="syncnow" type="button">Kirim sekarang</button>
+      <button class="btn ghost sm" id="expfile" type="button">Ekspor cadangan (.json)</button>
+    </div>
+  </div>
+  <div id="list"></div>
+</section>
+
+<!-- ===================== SETELAN ===================== -->
+<section class="view" id="v-setelan">
+  <div class="sect">
+    <h2>IDENTITAS</h2>
+    <div class="body">
+      <div class="fld"><label for="s-nama">Nama pelapor</label><input id="s-nama" placeholder="Nama pengawas / leader"></div>
+      <div class="fld"><label for="s-regu">Regu / kontraktor</label><input id="s-regu" placeholder="Regu A"></div>
+      <button class="btn primary" id="saveid" type="button">Simpan identitas</button>
+    </div>
+  </div>
+  <div class="sect">
+    <h2>DATA MASTER</h2>
+    <div class="body">
+      <p class="hint" id="masterstat">—</p>
+      <button class="btn ghost sm" id="syncmasters" type="button">Ambil ulang Area/Seam/Blok dari server</button>
+    </div>
+  </div>
+  <div class="sect">
+    <h2>SERVER</h2>
+    <div class="body">
+      <div class="fld"><label for="s-url">Alamat server (Supabase Project URL)</label><input id="s-url" placeholder="kosongkan = mode demo" autocomplete="off"></div>
+      <div class="fld"><label for="s-key">Kunci (anon key)</label><input id="s-key" autocomplete="off"></div>
+      <div class="btnrow">
+        <button class="btn primary sm" id="savecfg" type="button">Simpan</button>
+        <button class="btn ghost sm" id="testcfg" type="button">Tes koneksi</button>
+      </div>
+      <p class="hint">Biasanya sudah terisi otomatis. Ubah hanya kalau diminta QC.</p>
+    </div>
+  </div>
+  <div class="sect">
+    <h2>DATA DI HP</h2>
+    <div class="body">
+      <p class="note" id="stat">—</p>
+      <a class="btn ghost" href="dashboard.html">Buka Dashboard</a>
+      <button class="btn danger" id="wipe" type="button">Hapus semua data di HP ini</button>
+    </div>
+  </div>
+</section>
+</main>
+
+<nav class="tabs">
+  <button data-v="isi" aria-current="true"><svg viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>LAPORAN</button>
+  <button data-v="riwayat"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/></svg>RIWAYAT<span class="badge" id="qbadge" hidden>0</span></button>
+  <button data-v="setelan"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>SETELAN</button>
+</nav>
+<div id="toast"></div>
+
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

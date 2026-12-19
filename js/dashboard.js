@@ -1,0 +1,432 @@
+/* ================================================================
+   HANDPICKER — Dashboard QC
+   ================================================================ */
+"use strict";
+const { esc, num, isoLocal } = HPK;
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const COL = { s1:"#257de0", s2:"#f47230", grid:"#E2E4DE", text:"#565C64", plan:"#8A9099" };
+
+let MASTERS = HPK.localMasters();
+let ALL = [];            // semua laporan periode terpilih (sebelum filter lokasi)
+let VIEW = [];           // sesudah filter lokasi
+let LOK = "ALL", MLOK = "PIT", TAB = "ringkasan";
+const charts = {};
+let map = null, mapLayer = null, geo = undefined;
+
+function toast(msg, err){
+  const t=$("#toast"); t.textContent=msg; t.className = err ? "show err" : "show";
+  clearTimeout(t._h); t._h=setTimeout(()=>t.className="",2800);
+}
+const kg = () => MASTERS.params.kgArtco || 60;
+const areaOf = id => MASTERS.areas.find(a => a.id === String(id));
+const areaName = (id, fallback) => (areaOf(id)||{}).nama || fallback || id || "—";
+const seamName = id => (MASTERS.seams.find(x=>x.id===String(id))||{}).nama || id || "—";
+const fmt = n => Number(n||0).toLocaleString("id-ID", {maximumFractionDigits:1});
+
+/* ---------------- periode ---------------- */
+function setRange(a, b){ $("#d-dari").value = isoLocal(a); $("#d-sampai").value = isoLocal(b); }
+function days(){
+  const a = $("#d-dari").value, b = $("#d-sampai").value, out = [];
+  const cur = new Date(a+"T00:00:00"), end = new Date(b+"T00:00:00");
+  while(cur <= end && out.length < 370){ out.push(isoLocal(cur)); cur.setDate(cur.getDate()+1); }
+  return out;
+}
+$$(".chip").forEach(c => c.onclick = () => {
+  const d = new Date();
+  if(c.dataset.q==="bulan") setRange(new Date(d.getFullYear(), d.getMonth(), 1), new Date(d.getFullYear(), d.getMonth()+1, 0));
+  if(c.dataset.q==="7"){ const a = new Date(d); a.setDate(a.getDate()-6); setRange(a, d); }
+  if(c.dataset.q==="kemarin") setRange(new Date(d.getFullYear(), d.getMonth()-1, 1), new Date(d.getFullYear(), d.getMonth(), 0));
+  load();
+});
+$("#d-dari").onchange = load; $("#d-sampai").onchange = load;
+$("#reload").onclick = load;
+function bindSeg(sel, cb){
+  $(sel).addEventListener("click", e => { const b = e.target.closest("button"); if(!b) return;
+    $$(sel+" button").forEach(x => x.setAttribute("aria-pressed", String(x===b))); cb(b.dataset.v); });
+}
+bindSeg("#d-lok", v => { LOK = v; applyFilter(); });
+bindSeg("#m-lok", v => { MLOK = v; paintMatrix(); });
+
+/* ---------------- muat data ---------------- */
+async function demoEntries(){
+  await Store.init();
+  const app = (await Store.get("entries")) || [];
+  let demo = []; try{ demo = JSON.parse(HPK.LS.get("hpk_demo_entries") || "[]"); }catch(e){}
+  return app.concat(demo);
+}
+async function load(){
+  const dari = $("#d-dari").value, sampai = $("#d-sampai").value;
+  $("#loadinfo").textContent = "memuat…";
+  try{
+    if(HPK.isDemo()){
+      MASTERS = HPK.localMasters();
+      ALL = (await demoEntries()).filter(e => e.tanggal >= dari && e.tanggal <= sampai);
+    } else {
+      const [m, d] = await Promise.all([ HPK.call("masters"), HPK.call("data", { dari, sampai }) ]);
+      MASTERS = HPK.normMasters(m);
+      ALL = d.entries || [];
+    }
+    $("#loadinfo").textContent = `${ALL.length} laporan · diperbarui ${new Date().toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})}`;
+  }catch(e){
+    $("#loadinfo").textContent = "gagal memuat";
+    toast("Gagal memuat: " + e.message, true);
+    ALL = [];
+  }
+  paintSettings();
+  applyFilter();
+}
+function applyFilter(){
+  VIEW = ALL.filter(e => LOK==="ALL" || e.lokasi===LOK);
+  paintTab();
+}
+
+/* ---------------- tabs ---------------- */
+$$(".dtabs button").forEach(b => b.onclick = () => {
+  TAB = b.dataset.t;
+  $$(".dtabs button").forEach(x => x.setAttribute("aria-current", String(x===b)));
+  $$(".dview").forEach(s => s.classList.toggle("on", s.id === "t-"+TAB));
+  paintTab();
+});
+function paintTab(){
+  $("#demopill").hidden = !HPK.isDemo();
+  if(TAB==="ringkasan") paintSummary();
+  if(TAB==="peta") paintMap();
+  if(TAB==="matriks") paintMatrix();
+  if(TAB==="laporan") paintReports();
+}
+
+/* ---------------- agregasi ---------------- */
+function lines(list){
+  const out = [];
+  list.forEach(e => (e.rows||[]).forEach(r => { const a = num(r.artco); if(a) out.push({ e, r, a }); }));
+  return out;
+}
+function planPerDay(){
+  const p = MASTERS.params;
+  return LOK==="PIT" ? p.planPIT : LOK==="PORT" ? p.planPORT : (p.planPIT + p.planPORT);
+}
+
+/* ---------------- ringkasan ---------------- */
+Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+Chart.defaults.color = COL.text;
+function mkChart(id, cfg){ if(charts[id]) charts[id].destroy(); charts[id] = new Chart($("#"+id), cfg); }
+const axisOpts = { grid:{ color:COL.grid, drawTicks:false }, border:{ display:false }, ticks:{ padding:6 } };
+
+function paintSummary(){
+  const L = lines(VIEW), ds = days();
+  const total = L.reduce((s,x)=>s+x.a,0);
+  const today = isoLocal(new Date());
+  const hariBerjalan = ds.filter(d => d <= today).length || ds.length;
+  const plan = planPerDay() * hariBerjalan;
+  $("#k-artco").textContent = fmt(total);
+  $("#k-artco-s").textContent = `${fmt(total/(hariBerjalan||1))} artco/hari rata-rata`;
+  $("#k-ton").textContent = fmt(total*kg()/1000);
+  $("#k-ach").textContent = plan ? Math.round(total/plan*100) + "%" : "—";
+  $("#k-ach-s").textContent = plan ? `plan ${fmt(plan)} artco (${hariBerjalan} hari)` : "isi plan di Setelan";
+  $("#k-lap").textContent = VIEW.length;
+  const belum = ds.filter(d => d<=today).length*2 - new Set(VIEW.map(e=>e.tanggal+"|"+e.shift)).size;
+  $("#k-lap-s").textContent = LOK==="ALL" ? `${new Set(VIEW.map(e=>e.pelapor).filter(Boolean)).size} pelapor` : (belum>0 ? `${belum} shift belum ada laporan` : "semua shift terisi");
+
+  // harian
+  const s1 = ds.map(()=>0), s2 = ds.map(()=>0), idx = Object.fromEntries(ds.map((d,i)=>[d,i]));
+  L.forEach(x => { const i = idx[x.e.tanggal]; if(i===undefined) return; (num(x.e.shift)===2 ? s2 : s1)[i] += x.a; });
+  const pd = planPerDay();
+  mkChart("c-harian", {
+    type:"bar",
+    data:{ labels: ds.map(d => d.slice(8)+"/"+d.slice(5,7)),
+      datasets:[
+        { label:"Shift 1", data:s1, backgroundColor:COL.s1, borderColor:"#fff", borderWidth:{top:2}, borderSkipped:"bottom", stack:"a", maxBarThickness:28 },
+        { label:"Shift 2", data:s2, backgroundColor:COL.s2, borderColor:"#fff", borderWidth:{top:0,bottom:2}, borderRadius:{topLeft:4,topRight:4}, borderSkipped:false, stack:"a", maxBarThickness:28 },
+        ...(pd ? [{ type:"line", label:"Plan", data:ds.map(()=>pd), borderColor:COL.plan, borderDash:[6,4], borderWidth:2, pointRadius:0, pointHitRadius:0 }] : [])
+      ]},
+    options:{ maintainAspectRatio:false, interaction:{ mode:"index", intersect:false },
+      plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ footer: items => "Total: " + fmt(items.filter(i=>i.dataset.stack).reduce((s,i)=>s+i.parsed.y,0)) + " artco" } } },
+      scales:{ x:{ ...axisOpts, stacked:true, grid:{ display:false } }, y:{ ...axisOpts, stacked:true, beginAtZero:true, title:{ display:true, text:"artco" } } } }
+  });
+
+  // per area
+  const byArea = {}; L.forEach(x => { const k = x.e.area; byArea[k] = (byArea[k]||0) + x.a; });
+  const ar = Object.entries(byArea).sort((a,b)=>b[1]-a[1]);
+  $("#cb-area").style.height = Math.max(160, ar.length*34+40) + "px";
+  mkChart("c-area", hbar(ar.map(([k])=>areaName(k, (VIEW.find(e=>e.area===k)||{}).areaNama)), ar.map(x=>x[1])));
+  // per seam
+  const bySeam = {}; L.forEach(x => { const k = x.r.seam || "—"; bySeam[k] = (bySeam[k]||0) + x.a; });
+  const sm = MASTERS.seams.map(s => [s.id, bySeam[s.id]||0]).concat(Object.keys(bySeam).filter(k=>!MASTERS.seams.some(s=>s.id===k)).map(k=>[k,bySeam[k]]));
+  $("#cb-seam").style.height = Math.max(160, sm.length*34+40) + "px";
+  mkChart("c-seam", hbar(sm.map(([k])=>"Seam "+seamName(k)), sm.map(x=>x[1])));
+
+  // shift & cuaca
+  const grp = {};
+  VIEW.forEach(e => { const k = "Shift " + e.shift; grp[k] = grp[k] || { n:0, a:0, cuaca:{} }; grp[k].n++; grp[k].a += num(e.totalArtco); grp[k].cuaca[e.cuaca] = (grp[k].cuaca[e.cuaca]||0)+1; });
+  const keys = Object.keys(grp).sort();
+  $("#t-shift").innerHTML = keys.length ? `<table class="tbl"><tr><th>SHIFT</th><th>LAPORAN</th><th>ARTCO</th><th>RATA² / LAPORAN</th><th>CERAH</th><th>MENDUNG</th><th>HUJAN</th></tr>` +
+    keys.map(k => `<tr><td class="d">${k}</td><td>${grp[k].n}</td><td>${fmt(grp[k].a)}</td><td>${fmt(grp[k].a/grp[k].n)}</td><td>${grp[k].cuaca.CERAH||0}</td><td>${grp[k].cuaca.MENDUNG||0}</td><td>${grp[k].cuaca.HUJAN||0}</td></tr>`).join("") + `</table>`
+    : `<div class="empty-state">Belum ada laporan pada periode ini.</div>`;
+}
+function hbar(labels, data){
+  return { type:"bar",
+    data:{ labels, datasets:[{ data, backgroundColor:COL.s1, borderRadius:{topRight:4,bottomRight:4}, borderSkipped:"left", maxBarThickness:22 }] },
+    options:{ indexAxis:"y", maintainAspectRatio:false, plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label: c => fmt(c.parsed.x) + " artco · " + fmt(c.parsed.x*kg()/1000) + " ton" } } },
+      scales:{ x:{ ...axisOpts, beginAtZero:true }, y:{ ...axisOpts, grid:{ display:false } } } } };
+}
+
+/* ---------------- peta ---------------- */
+async function loadGeo(){
+  if(geo !== undefined) return geo;
+  try{ const r = await fetch("data/areas.geojson", {cache:"no-cache"}); geo = r.ok ? await r.json() : null; }catch(e){ geo = null; }
+  return geo;
+}
+// ramp sekuensial satu hue (biru), terang -> gelap
+const RAMP = ["#dbe9f9","#b0cff2","#7fb1ea","#4f92e2","#257de0","#1a5fae","#11427b"];
+const rampOf = (v, max) => v<=0 ? "#EEF0EC" : RAMP[Math.min(RAMP.length-1, Math.floor(v/max*(RAMP.length-1)+0.0001))];
+
+async function paintMap(){
+  const L0 = window.L;
+  if(!L0){ $("#map").innerHTML = '<div class="empty-state">Peta butuh koneksi internet (Leaflet).</div>'; return; }
+  if(!map){
+    map = L0.map("map", { zoomControl:true }).setView(window.HPK_CONFIG.MAP_CENTER, window.HPK_CONFIG.MAP_ZOOM);
+    const sat = L0.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom:19, attribution:"Esri World Imagery" });
+    const osm = L0.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom:19, attribution:"© OpenStreetMap" });
+    sat.addTo(map);
+    L0.control.layers({ "Citra satelit":sat, "OpenStreetMap":osm }).addTo(map);
+  }
+  setTimeout(() => map.invalidateSize(), 50);
+  if(mapLayer) mapLayer.remove();
+  mapLayer = L0.layerGroup().addTo(map);
+
+  const stat = {};
+  VIEW.forEach(e => { const s = stat[e.area] = stat[e.area] || { a:0, n:0, nama:e.areaNama }; s.a += num(e.totalArtco); s.n++; });
+  const areas = MASTERS.areas.filter(a => LOK==="ALL" || a.lokasi===LOK);
+  const max = Math.max(1, ...areas.map(a => (stat[a.id]||{}).a || 0));
+  const bounds = [];
+  const g = await loadGeo();
+  if(g && g.features){
+    L0.geoJSON(g, {
+      filter: f => areas.some(a => a.id === String((f.properties||{}).id)),
+      style: f => { const v = (stat[String(f.properties.id)]||{}).a || 0; return { color:"#15171B", weight:1.5, fillColor:rampOf(v,max), fillOpacity:.75 }; },
+      onEachFeature: (f, lyr) => { const id = String(f.properties.id); lyr.bindPopup(popup(id, stat[id])); try{ bounds.push(lyr.getBounds()); }catch(e){} }
+    }).addTo(mapLayer);
+  }
+  areas.forEach(a => {
+    const lat = parseFloat(a.lat), lng = parseFloat(a.lng);
+    if(!isFinite(lat) || !isFinite(lng)) return;
+    const v = (stat[a.id]||{}).a || 0;
+    const m = L0.circleMarker([lat,lng], { radius: 8 + Math.sqrt(v/max)*22, color:"#fff", weight:2, fillColor: v ? COL.s1 : "#8A9099", fillOpacity:.85 })
+      .bindPopup(popup(a.id, stat[a.id])).bindTooltip(`${a.nama}: ${fmt(v)} artco`, { direction:"top" });
+    m.addTo(mapLayer); bounds.push(L0.latLng(lat,lng));
+  });
+  if(bounds.length){ try{ map.fitBounds(L0.featureGroup(mapLayer.getLayers()).getBounds(), { padding:[40,40], maxZoom:15 }); }catch(e){} }
+
+  const rows = areas.map(a => ({ a, s: stat[a.id] || { a:0, n:0 } })).sort((x,y)=>y.s.a-x.s.a);
+  $("#maplist").innerHTML = `<h3>Peringkat area</h3>` + (rows.length ? rows.map(({a,s}) => `
+    <div class="row" data-area="${esc(a.id)}"><div style="flex:1;min-width:0"><div>${esc(a.nama)} <span class="nocoord">${a.lokasi}${(a.lat&&a.lng)?"":" · belum ada koordinat"}</span></div>
+      <div class="bar" style="width:${Math.round(s.a/max*100)}%"></div></div><b>${fmt(s.a)}</b></div>`).join("") : `<div class="empty-state">Belum ada area. Tambahkan di Setelan Database.</div>`);
+}
+function popup(id, s){
+  s = s || { a:0, n:0 };
+  return `<b>${esc(areaName(id, s.nama))}</b><br>${fmt(s.a)} artco · ${fmt(s.a*kg()/1000)} ton<br>${s.n} laporan`;
+}
+$("#maplist").addEventListener("click", e => {
+  const r = e.target.closest("[data-area]"); if(!r || !map) return;
+  const a = areaOf(r.dataset.area); if(!a || !a.lat) return toast("Area ini belum punya koordinat", true);
+  map.setView([parseFloat(a.lat), parseFloat(a.lng)], 15);
+});
+
+/* ---------------- matriks ---------------- */
+function buildMatrix(lok){
+  const m = {};
+  lines(ALL.filter(e => e.lokasi === lok)).forEach(({e, r, a}) => {
+    const s = String(r.seam||""), sh = num(e.shift); if(!s) return;
+    m[e.tanggal] = m[e.tanggal] || {}; m[e.tanggal][s] = m[e.tanggal][s] || {1:0,2:0};
+    m[e.tanggal][s][sh] = (m[e.tanggal][s][sh]||0) + a;
+  });
+  return m;
+}
+const cell = (m,d,s,sh) => (m[d] && m[d][s] && m[d][s][sh]) || 0;
+function paintMatrix(){
+  const ds = days(), m = buildMatrix(MLOK), seams = MASTERS.seams, t = $("#pivot");
+  if(!seams.length){ t.innerHTML = '<tr><td style="padding:14px">Belum ada seam. Tambahkan di Setelan Database.</td></tr>'; return; }
+  const head = `<thead><tr><th rowspan="2">TANGGAL</th>${seams.map(s=>`<th colspan="2">SEAM ${esc(s.nama)}</th>`).join("")}<th rowspan="2">TOTAL</th><th rowspan="2">TON</th></tr>
+    <tr>${seams.map(()=>`<th>SH 1</th><th>SH 2</th>`).join("")}</tr></thead>`;
+  let body = "", grand = 0; const colTot = {};
+  ds.forEach(d => {
+    let rowTot = 0, tds = "";
+    seams.forEach(s => [1,2].forEach(sh => { const v = cell(m,d,s.id,sh); rowTot += v; colTot[s.id+"_"+sh] = (colTot[s.id+"_"+sh]||0)+v; tds += v ? `<td>${v}</td>` : `<td class="z">·</td>`; }));
+    grand += rowTot;
+    body += `<tr><td class="d">${d.slice(8)}/${d.slice(5,7)}</td>${tds}<td><b>${rowTot||""}</b></td><td>${rowTot?fmt(rowTot*kg()/1000):""}</td></tr>`;
+  });
+  const foot = `<tr class="tot"><td class="d">TOTAL</td>${seams.map(s=>[1,2].map(sh=>`<td>${colTot[s.id+"_"+sh]||0}</td>`).join("")).join("")}<td>${grand}</td><td>${fmt(grand*kg()/1000)}</td></tr>`;
+  t.innerHTML = head + "<tbody>" + body + foot + "</tbody>";
+}
+function gridText(lok){
+  const ds = days(), m = buildMatrix(lok), seams = MASTERS.seams;
+  return ds.map(d => seams.map(s => [1,2].map(sh => cell(m,d,s.id,sh) || "").join("\t")).join("\t")).join("\n");
+}
+$("#m-copy").onclick = async () => {
+  const txt = gridText(MLOK);
+  try{ await navigator.clipboard.writeText(txt); toast(`Disalin ${days().length} baris × ${MASTERS.seams.length*2} kolom — tempel di sel C6 sheet ${MLOK}`); }
+  catch(e){ toast("Clipboard ditolak browser — pakai Unduh Excel", true); }
+};
+function rawRows(){
+  const out = [];
+  ALL.forEach(e => (e.rows||[]).forEach(r => out.push({
+    ID:e.id, TANGGAL:e.tanggal, SHIFT:num(e.shift), LOKASI:e.lokasi, AREA:areaName(e.area, e.areaNama), JETTY:e.jetty||"",
+    JAM_KERJA:r.jam||"", ARTCO:num(r.artco), KG:num(r.artco)*kg(), SEAM:seamName(r.seam), BLOK:r.blok||"", SLOT:r.slot||"", KETERANGAN:r.ket||"",
+    CUACA:e.cuaca||"", TIM:num(e.tim), MATERIAL:e.material||"", CATATAN:e.catatan||"", PELAPOR:e.pelapor||"", REGU:e.regu||"", FOTO:e.fotoUrl||""
+  })));
+  return out.sort((a,b) => (a.TANGGAL+a.SHIFT).localeCompare(b.TANGGAL+b.SHIFT));
+}
+$("#m-xlsx").onclick = () => {
+  if(!window.XLSX) return toast("Butuh koneksi internet untuk membuat Excel", true);
+  const wb = XLSX.utils.book_new(), seams = MASTERS.seams;
+  ["PIT","PORT"].forEach(lok => {
+    const m = buildMatrix(lok);
+    const aoa = [["TANGGAL", ...seams.flatMap(s => ["SEAM "+s.nama+" SH1", "SEAM "+s.nama+" SH2"]), "TOTAL ARTCO", "TON"]];
+    days().forEach(d => { const vals = seams.flatMap(s => [cell(m,d,s.id,1), cell(m,d,s.id,2)]); const t = vals.reduce((a,b)=>a+b,0); aoa.push([d, ...vals, t, +(t*kg()/1000).toFixed(2)]); });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), lok);
+  });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rawRows()), "DATA");
+  XLSX.writeFile(wb, `Rekap_Handpicker_${$("#d-dari").value}_sd_${$("#d-sampai").value}.xlsx`);
+};
+$("#m-csv").onclick = () => {
+  const rows = rawRows(); if(!rows.length) return toast("Tidak ada data", true);
+  const q = s => `"${String(s??"").replace(/"/g,'""')}"`;
+  const csv = [Object.keys(rows[0]).join(","), ...rows.map(r => Object.values(r).map(q).join(","))].join("\n");
+  const u = URL.createObjectURL(new Blob(["\ufeff"+csv], {type:"text/csv"}));
+  const a = document.createElement("a"); a.href=u; a.download=`handpicker_data_${$("#d-dari").value}_sd_${$("#d-sampai").value}.csv`; a.click();
+  setTimeout(()=>URL.revokeObjectURL(u), 4000);
+};
+
+/* ---------------- laporan ---------------- */
+function paintReports(){
+  const q = $("#l-cari").value.toLowerCase().trim();
+  const list = VIEW.filter(e => !q || [areaName(e.area,e.areaNama), e.pelapor, e.regu, e.catatan, e.jetty, e.tanggal].join(" ").toLowerCase().includes(q))
+    .sort((a,b) => (b.tanggal+b.shift).localeCompare(a.tanggal+a.shift));
+  $("#l-tabel").innerHTML = `<thead><tr><th>TANGGAL</th><th>SHIFT</th><th>LOKASI</th><th>AREA</th><th>ARTCO</th><th>KG</th><th>TIM</th><th>PELAPOR</th><th>FOTO</th><th>CATATAN</th></tr></thead><tbody>` +
+    (list.length ? list.map(e => `<tr class="click" data-id="${esc(e.id)}"><td>${esc(e.tanggal)}</td><td>${esc(e.shift)}</td><td>${esc(e.lokasi)}</td><td>${esc(areaName(e.area,e.areaNama))}${e.jetty?" · "+esc(e.jetty):""}</td>
+      <td class="r"><b>${fmt(e.totalArtco)}</b></td><td class="r">${fmt(num(e.totalArtco)*num(e.kgArtco||kg()))}</td><td class="r">${esc(e.tim)}</td><td>${esc(e.pelapor||"—")}</td>
+      <td>${(e.fotoUrl||e.foto)?"📷":""}</td><td style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${esc(e.catatan||"")}</td></tr>`).join("")
+    : `<tr><td colspan="10"><div class="empty-state">Tidak ada laporan.</div></td></tr>`) + "</tbody>";
+}
+$("#l-cari").oninput = paintReports;
+$("#l-tabel").addEventListener("click", e => {
+  const tr = e.target.closest("[data-id]"); if(!tr) return;
+  const r = ALL.find(x => x.id === tr.dataset.id); if(!r) return;
+  const foto = r.fotoUrl ? driveImg(r.fotoUrl) : (r.foto || "");
+  $("#mbody").innerHTML = `<h3>${esc(r.lokasi)} · ${esc(areaName(r.area,r.areaNama))}</h3>
+    <div class="meta">${esc(r.tanggal)} · Shift ${esc(r.shift)} · ${esc(r.jam||"")} · ${esc(r.cuaca||"")}${r.jetty?" · Jetty "+esc(r.jetty):""}<br>
+    Pelapor: ${esc(r.pelapor||"—")} ${r.regu?"("+esc(r.regu)+")":""} · Tim ${esc(r.tim)} orang · ${esc(r.material||"")} · ID ${esc(r.id)}</div>
+    <div class="scroll"><table class="tbl"><tr><th>JAM KERJA</th><th>ARTCO</th><th>SEAM</th><th>BLOK</th><th>SLOT</th><th>KETERANGAN</th></tr>
+    ${(r.rows||[]).map(x=>`<tr><td>${esc(x.jam)}</td><td>${esc(x.artco)}</td><td>${esc(seamName(x.seam))}</td><td>${esc(x.blok)}</td><td>${esc(x.slot)}</td><td>${esc(x.ket)}</td></tr>`).join("")}
+    <tr class="tot"><td>TOTAL</td><td>${fmt(r.totalArtco)}</td><td colspan="4">${fmt(num(r.totalArtco)*num(r.kgArtco||kg()))} kg</td></tr></table></div>
+    ${r.catatan ? `<p class="note" style="margin-top:10px"><b>Catatan:</b> ${esc(r.catatan)}</p>` : ""}
+    ${foto ? `<img src="${esc(foto)}" alt="Dokumentasi">` : ""}
+    ${r.fotoUrl ? `<p class="hint"><a href="${esc(r.fotoUrl)}" target="_blank" rel="noopener">Buka foto di Google Drive ↗</a></p>` : ""}`;
+  $("#modal").hidden = false;
+});
+function driveImg(url){
+  const m = /[-\w]{25,}/.exec(url||""); return m ? `https://drive.google.com/thumbnail?id=${m[0]}&sz=w1200` : url;
+}
+$("#mclose").onclick = () => $("#modal").hidden = true;
+$("#modal").onclick = e => { if(e.target.id==="modal") $("#modal").hidden = true; };
+
+/* ---------------- setelan database ---------------- */
+const EDIT = {
+  areas: [["id","ID"],["nama","Nama area"],["lokasi","Lokasi"],["lat","Lat"],["lng","Lng"]],
+  seams: [["id","ID"],["nama","Nama seam"]],
+  bloks: [["id","ID"],["nama","Nama blok"]]
+};
+let draft = null;
+function paintSettings(){
+  const c = HPK.cfg();
+  $("#s-url").value = c.url; $("#s-key").value = c.key;
+  paintLogin();
+  draft = JSON.parse(JSON.stringify(MASTERS));
+  $("#p-kg").value = draft.params.kgArtco; $("#p-pit").value = draft.params.planPIT; $("#p-port").value = draft.params.planPORT;
+  $("#demotools").hidden = !HPK.isDemo();
+  Object.keys(EDIT).forEach(paintEditor);
+}
+function paintEditor(kind){
+  const cols = EDIT[kind];
+  $("#e-"+kind).innerHTML = `<tr>${cols.map(c=>`<th>${c[1]}</th>`).join("")}<th></th></tr>` +
+    (draft[kind].length ? draft[kind].map((row,i) => `<tr>${cols.map(([k]) => `<td>${k==="lokasi"
+      ? `<select data-kind="${kind}" data-i="${i}" data-k="lokasi"><option${row.lokasi==="PIT"?" selected":""}>PIT</option><option${row.lokasi==="PORT"?" selected":""}>PORT</option></select>`
+      : `<input data-kind="${kind}" data-i="${i}" data-k="${k}" value="${esc(row[k])}"${k==="lat"||k==="lng"?' inputmode="decimal"':""}>`}</td>`).join("")}
+      <td><button class="x" data-delk="${kind}" data-i="${i}" aria-label="Hapus">&times;</button></td></tr>`).join("")
+    : `<tr><td colspan="${cols.length+1}" class="z" style="padding:12px">Belum ada data</td></tr>`);
+}
+$("#t-setelan").addEventListener("input", e => {
+  const t = e.target; if(!t.dataset.kind) return;
+  draft[t.dataset.kind][+t.dataset.i][t.dataset.k] = t.value;
+});
+$("#t-setelan").addEventListener("click", e => {
+  const add = e.target.closest("[data-add]");
+  if(add){ const k = add.dataset.add; draft[k].push(k==="areas" ? {id:"",nama:"",lokasi:"PIT",lat:"",lng:""} : {id:"",nama:""}); paintEditor(k); return; }
+  const del = e.target.closest("[data-delk]");
+  if(del){ const k = del.dataset.delk, i = +del.dataset.i;
+    if(draft[k][i].id && !confirm(`Hapus "${draft[k][i].nama||draft[k][i].id}"? Laporan lama tetap ada, tapi namanya tampil sebagai ID.`)) return;
+    draft[k].splice(i,1); paintEditor(k); }
+});
+$("#m-save").onclick = async () => {
+  draft.params = { kgArtco: num($("#p-kg").value)||60, planPIT: num($("#p-pit").value), planPORT: num($("#p-port").value) };
+  for(const k of Object.keys(EDIT)){
+    const ids = draft[k].map(x => String(x.id||"").trim());
+    if(ids.some(x=>!x)) return toast(`Ada ${k==="areas"?"area":k==="seams"?"seam":"blok"} tanpa ID`, true);
+    const dup = ids.find((x,i) => ids.indexOf(x)!==i); if(dup) return toast(`ID "${dup}" dobel`, true);
+  }
+  const clean = HPK.normMasters(draft);
+  try{
+    if(HPK.isDemo()) HPK.saveLocalMasters(clean);
+    else await HPK.call("saveMasters", { masters: clean });
+    MASTERS = clean; toast(HPK.isDemo() ? "Master tersimpan (lokal/demo)" : "Database master tersimpan di server");
+    paintSettings(); applyFilter();
+  }catch(e){ toast("Gagal menyimpan: " + e.message, true); }
+};
+$("#s-save").onclick = () => { HPK.setCfg($("#s-url").value, $("#s-key").value); toast("Setelan tersimpan"); load(); };
+function paintLogin(){
+  const s = HPK.session();
+  $("#loginbox").hidden = HPK.isDemo();
+  $("#loginform").hidden = !!s;
+  $("#loginstat").innerHTML = s ? `Login sebagai <b>${esc(s.email)}</b> — boleh mengubah database master.` : "Login QC diperlukan untuk menyimpan database master.";
+  $("#s-login").textContent = s ? "Logout" : "Login";
+}
+$("#s-login").onclick = async () => {
+  if(HPK.session()){ HPK.logout(); paintLogin(); return toast("Logout"); }
+  HPK.setCfg($("#s-url").value, $("#s-key").value);
+  try{ await HPK.login($("#s-email").value.trim(), $("#s-pass").value); $("#s-pass").value = ""; paintLogin(); toast("Login berhasil"); }
+  catch(e){ toast(e.message, true); }
+};
+$("#s-test").onclick = async () => {
+  HPK.setCfg($("#s-url").value, $("#s-key").value);
+  if(HPK.isDemo()) return toast("Alamat server kosong (mode demo)", true);
+  try{ const j = await HPK.call("ping"); toast("Server OK" + (j.nama?" — "+j.nama:"")); }catch(e){ toast(e.message, true); }
+};
+
+/* ---------------- data contoh (mode demo) ---------------- */
+$("#demo-gen").onclick = () => {
+  const m = HPK.localMasters(), out = [], d0 = new Date($("#d-dari").value+"T00:00:00"), d1 = new Date($("#d-sampai").value+"T00:00:00");
+  const today = new Date(); let seed = 7; const rnd = () => (seed = (seed*9301+49297)%233280)/233280;
+  for(const d = new Date(d0); d <= d1 && d <= today; d.setDate(d.getDate()+1)){
+    for(const sh of [1,2]) m.areas.forEach(a => {
+      if(rnd() < .25) return;
+      const rows = m.seams.filter(()=>rnd()<.6).map(s => ({ jam:sh===1?"07-12":"19-24", artco: Math.round(3+rnd()*14), seam:s.id, blok:"", slot:"", ket:rnd()<.3?"stock":"" }));
+      if(!rows.length) return;
+      const tot = rows.reduce((s,r)=>s+r.artco,0);
+      out.push({ id:"demo-"+isoLocal(d)+"-"+sh+"-"+a.id, tanggal:isoLocal(d), shift:sh, jam:sh===1?"06.00-18.00 WIB":"18.00-06.00 WIB",
+        cuaca: rnd()<.6?"CERAH":rnd()<.5?"MENDUNG":"HUJAN", lokasi:a.lokasi, area:a.id, areaNama:a.nama, jetty:a.lokasi==="PORT"?"BIMA/SAKTI":"",
+        rows, totalArtco:tot, kgArtco:m.params.kgArtco, totalKg:tot*m.params.kgArtco, tim:3, material:"Boulder/Clay", catatan:"", pelapor:["Andi","Budi","Sari"][Math.floor(rnd()*3)], regu:"Regu A" });
+    });
+  }
+  HPK.LS.set("hpk_demo_entries", JSON.stringify(out));
+  toast(out.length + " laporan contoh dibuat"); load();
+};
+$("#demo-del").onclick = () => { HPK.LS.del("hpk_demo_entries"); toast("Data contoh dihapus"); load(); };
+
+/* ---------------- mulai ---------------- */
+(function init(){
+  const d = new Date();
+  setRange(new Date(d.getFullYear(), d.getMonth(), 1), new Date(d.getFullYear(), d.getMonth()+1, 0));
+  $$("#d-lok button")[0].setAttribute("aria-pressed","true");
+  load();
+})();

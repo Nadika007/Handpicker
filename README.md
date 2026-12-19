@@ -1,0 +1,65 @@
+# Handpicker — Laporan Harian & Dashboard QC
+
+Aplikasi lapangan offline-first untuk tim handpicker, ditambah dashboard QC (ringkasan statistik, peta area, matriks rekap PIT/PORT, daftar laporan, setelan database master). Halaman di-hosting di GitHub Pages, dengan **Supabase** sebagai database.
+
+| Halaman | Untuk siapa | Isi |
+|---|---|---|
+| `index.html` | Pengawas/leader handpicker (HP) | Isi laporan, kartu laporan ke WA, antrean kirim saat ada sinyal |
+| `dashboard.html` | QC | Ringkasan, peta area, matriks rekap (salin ke Excel / unduh .xlsx), daftar laporan + foto, setelan database |
+
+Tanpa alamat server, keduanya berjalan dalam **mode demo** (data hanya di browser; ada tombol "Buat data contoh" di Dashboard → Setelan Database).
+
+## 1. Siapkan Supabase
+
+1. Buka proyek Supabase → **SQL Editor** → New query → tempel isi `supabase/schema.sql` → **Run**.
+   Ini membuat tabel `laporan`, `m_area`, `m_seam`, `m_blok`, `param`, view `v_detail` & `v_rekap`, bucket foto `foto`, dan aturan keamanan.
+2. **Authentication → Users → Add user**: buat akun email + password untuk QC (dipakai login di dashboard untuk mengubah master).
+3. **Project Settings → API**: salin *Project URL* dan *anon / publishable key*.
+
+Aturan keamanan (RLS):
+- HP lapangan (kunci anon) boleh membaca, mengirim, dan memperbarui laporan, serta mengunggah foto. **Tidak bisa menghapus** laporan dan tidak bisa mengubah master.
+- Master (Area/Seam/Blok/parameter) hanya bisa diubah oleh akun QC yang login.
+- Jangan pernah menaruh *service_role / secret key* di repo.
+
+## 2. Isi `js/config.js`
+
+```js
+API_URL: "https://xxxx.supabase.co",
+KEY: "anon-key-anda",
+```
+
+## 3. Pasang di GitHub Pages
+
+1. Repo **Public**, misalnya `Nadika007/handpicker`. Upload semua isi folder ini → Commit.
+2. Settings → Pages → *Deploy from a branch* → `main` / `(root)`.
+3. Aplikasi: `https://nadika007.github.io/handpicker/` · Dashboard: `https://nadika007.github.io/handpicker/dashboard.html`
+4. Di HP: buka aplikasi saat ada sinyal → menu browser → **Tambahkan ke layar utama**. Setelah itu bisa dibuka tanpa sinyal.
+
+> Setiap kali file aplikasi diubah, naikkan `VERSI` di `sw.js` (mis. `hpk-v2`) supaya HP mengambil versi baru.
+
+## Rekap ke spreadsheet
+
+- **Dashboard → Matriks Rekap**: salin angka langsung ke sel C6 sheet PIT/PORT, atau unduh .xlsx (sheet PIT, PORT, DATA).
+- **Google Sheets otomatis (opsional)**: `sheets/tarik-supabase.gs` menarik data tiap jam ke sheet DATA, REKAP_PIT, REKAP_PORT. Petunjuk ada di kepala file.
+- **Excel Power Query (opsional)**: Data → From Web → Advanced, URL `https://xxxx.supabase.co/rest/v1/v_rekap?select=*`, header `apikey` = anon key.
+
+## Anti data dobel
+
+Setiap laporan punya ID dari HP. Server melakukan **upsert** berdasarkan ID: kiriman ulang atau laporan yang diedit memperbarui baris yang sama.
+
+## Peta poligon area (opsional)
+
+Taruh `data/areas.geojson` (WGS84 / EPSG:4326) dengan properti `id` sama dengan ID area. Tanpa file ini, peta memakai titik lat/lng per area dari Setelan Database.
+
+## Struktur
+
+```
+index.html, dashboard.html, sw.js, manifest.webmanifest, icon*
+css/app.css, css/dash.css
+js/config.js        <- alamat Supabase & anon key
+js/api.js           <- lapisan API Supabase + penyimpanan lokal (bersama)
+js/app.js           <- aplikasi lapangan
+js/dashboard.js     <- dashboard
+supabase/schema.sql <- skema database (jalankan sekali)
+sheets/tarik-supabase.gs <- opsional: tarik ke Google Sheets
+```
