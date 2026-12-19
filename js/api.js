@@ -102,7 +102,7 @@ const HPK = (() => {
       case "masters": {
         const [a, s, b, pr] = await Promise.all([
           req("/rest/v1/m_area?select=*&order=lokasi,nama"), req("/rest/v1/m_seam?select=*&order=urut,id"),
-          req("/rest/v1/m_blok?select=*&order=nama"), req("/rest/v1/param?select=*") ]);
+          req("/rest/v1/m_blok?select=*"), req("/rest/v1/param?select=*") ]);
         const params = {}; (pr||[]).forEach(x => params[x.nama] = Number(x.nilai));
         return { ok:true, areas:a, seams:s, bloks:b, params };
       }
@@ -146,11 +146,16 @@ const HPK = (() => {
     areas: [
       { id:"PIT-HRP", nama:"Pit Harapan",      lokasi:"PIT",  lat:"", lng:"" },
       { id:"PIT-AFU", nama:"Pit Alfa Utara",   lokasi:"PIT",  lat:"", lng:"" },
-      { id:"PORT-BS", nama:"Port Bima Sakti",  lokasi:"PORT", lat:"", lng:"" }
+      { id:"PORT-BS", nama:"Port Bima Sakti",  lokasi:"PORT", lat:"", lng:"" },
+      { id:"ROM-1", nama:"ROM Stock 1", lokasi:"ROM", lat:"-1.054898", lng:"114.955544" },
+      { id:"ROM-2", nama:"ROM Stock 2", lokasi:"ROM", lat:"-1.055198", lng:"114.934393" },
+      { id:"ROM-3", nama:"ROM Stock 3", lokasi:"ROM", lat:"-1.058104", lng:"114.943768" },
+      { id:"ROM-4", nama:"ROM Stock 4", lokasi:"ROM", lat:"-1.060087", lng:"114.959581" }
     ],
     seams: [ { id:"25", nama:"25" }, { id:"26", nama:"26" }, { id:"30", nama:"30" } ],
-    bloks: [],
-    params: { kgArtco: 60, planPIT: 0, planPORT: 0 }
+    bloks: [ { id:"HRP_B76", nama:"HRP_B76", area:"PIT-HRP" }, { id:"HRP_B77", nama:"HRP_B77", area:"PIT-HRP" },
+             { id:"AU_BL_001", nama:"AU_BL_001", area:"PIT-AFU" }, { id:"AU_BL_002", nama:"AU_BL_002", area:"PIT-AFU" } ],
+    params: { kgArtco: 60, planPIT: 0, planPORT: 0, planROM: 0 }
   };
   function localMasters(){
     try{ const m = JSON.parse(LS.get("hpk_masters_local") || "null"); if(m) return normMasters(m); }catch(e){}
@@ -161,18 +166,21 @@ const HPK = (() => {
     m = m || {};
     const s = v => String(v ?? "").trim();
     return {
-      areas: (m.areas||[]).map(a => ({ id:s(a.id), nama:s(a.nama), lokasi:s(a.lokasi).toUpperCase()==="PORT"?"PORT":"PIT", lat:s(a.lat), lng:s(a.lng) })).filter(a=>a.id),
+      areas: (m.areas||[]).map(a => ({ id:s(a.id), nama:s(a.nama), lokasi:LOKASI.includes(s(a.lokasi).toUpperCase())?s(a.lokasi).toUpperCase():"PIT", lat:s(a.lat), lng:s(a.lng) })).filter(a=>a.id),
       seams: (m.seams||[]).map(x => ({ id:s(x.id), nama:s(x.nama)||s(x.id) })).filter(x=>x.id),
-      bloks: (m.bloks||[]).map(x => ({ id:s(x.id), nama:s(x.nama)||s(x.id) })).filter(x=>x.id),
+      bloks: (m.bloks||[]).map(x => ({ id:s(x.id), nama:s(x.nama)||s(x.id), area:s(x.area) })).filter(x=>x.id).sort((a,b)=>natCmp(a.area+" "+a.nama, b.area+" "+b.nama)),
       params: {
         kgArtco: Number((m.params||{}).kgArtco) || 60,
         planPIT: Number((m.params||{}).planPIT) || 0,
-        planPORT: Number((m.params||{}).planPORT) || 0
+        planPORT: Number((m.params||{}).planPORT) || 0,
+        planROM: Number((m.params||{}).planROM) || 0
       }
     };
   }
 
   /* ---------- utilitas umum ---------- */
+  const LOKASI = ["PIT","PORT","ROM"];
+  const natCmp = (a,b) => String(a).localeCompare(String(b), "id", { numeric:true, sensitivity:"base" });
   const pad = n => String(n).padStart(2,"0");
   // Tanggal LOKAL (bukan UTC) — memperbaiki tanggal mundur sehari di WIB
   const isoLocal = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -180,7 +188,7 @@ const HPK = (() => {
   const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
 
-  return { cfg, setCfg, isDemo, call, login, logout, session, localMasters, saveLocalMasters, normMasters, DEFAULT_MASTERS, isoLocal, esc, num, uid, LS };
+  return { LOKASI, natCmp, cfg, setCfg, isDemo, call, login, logout, session, localMasters, saveLocalMasters, normMasters, DEFAULT_MASTERS, isoLocal, esc, num, uid, LS };
 })();
 
 /* ---------- penyimpanan IndexedDB (dipakai bersama app & dashboard mode demo) ---------- */

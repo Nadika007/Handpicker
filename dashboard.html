@@ -21,7 +21,7 @@
   <div class="fgrp"><label for="d-dari">Dari</label><input type="date" id="d-dari"></div>
   <div class="fgrp"><label for="d-sampai">Sampai</label><input type="date" id="d-sampai"></div>
   <div class="fgrp"><label>Lokasi</label>
-    <div class="seg" id="d-lok"><button type="button" data-v="ALL">SEMUA</button><button type="button" data-v="PIT">PIT</button><button type="button" data-v="PORT">PORT</button></div>
+    <div class="seg" id="d-lok"><button type="button" data-v="ALL">SEMUA</button><button type="button" data-v="PIT">PIT</button><button type="button" data-v="ROM">ROM</button><button type="button" data-v="PORT">PORT</button></div>
   </div>
   <div class="fgrp quick">
     <button class="chip" data-q="bulan">Bulan ini</button><button class="chip" data-q="7">7 hari</button><button class="chip" data-q="kemarin">Bulan lalu</button>
@@ -56,6 +56,7 @@
     <div class="panel"><h3>Per area</h3><div class="chartbox" id="cb-area"><canvas id="c-area"></canvas></div></div>
     <div class="panel"><h3>Per seam</h3><div class="chartbox" id="cb-seam"><canvas id="c-seam"></canvas></div></div>
   </div>
+  <div class="panel"><h3>Per blok <span class="hint">15 blok teratas</span></h3><div class="chartbox" id="cb-blok"><canvas id="c-blok"></canvas></div></div>
   <div class="panel"><h3>Per shift &amp; cuaca</h3><div class="minitable" id="t-shift"></div></div>
 </section>
 
@@ -65,14 +66,14 @@
     <div id="map"></div>
     <div class="maplist panel" id="maplist"></div>
   </div>
-  <p class="hint">Titik area diambil dari koordinat (lat/lng) di Setelan Database. Kalau ada file <code>data/areas.geojson</code> di repo (properti <code>id</code> = ID area), batas area digambar sebagai poligon. Ukuran lingkaran = jumlah artco periode terpilih.</p>
+  <p class="hint">Poligon blok (dari blok.shp) dan ROM Stock (dari DXF) diwarnai sesuai jumlah artco periode terpilih — makin gelap makin banyak. Area tanpa poligon tampil sebagai lingkaran dari koordinat di Setelan Database. Sumber peta: <code>data/peta.geojson</code>.</p>
 </section>
 
 <!-- ===================== MATRIKS ===================== -->
 <section class="dview" id="t-matriks">
   <div class="panel">
     <h3>Rekap untuk Excel
-      <span class="seg sm" id="m-lok"><button type="button" data-v="PIT" aria-pressed="true">PIT</button><button type="button" data-v="PORT">PORT</button></span>
+      <span class="seg sm" id="m-lok"><button type="button" data-v="PIT" aria-pressed="true">PIT</button><button type="button" data-v="ROM">ROM</button><button type="button" data-v="PORT">PORT</button></span>
     </h3>
     <div class="btnrow3">
       <button class="btn hivis sm" id="m-copy" type="button">Salin angka (tempel ke sel C6)</button>
@@ -124,9 +125,10 @@
     </div>
     <div class="panel">
       <h3>Parameter</h3>
-      <div class="grid3">
+      <div class="grid2">
         <div class="fld"><label for="p-kg">Berat 1 artco (kg)</label><input type="number" id="p-kg" min="1"></div>
         <div class="fld"><label for="p-pit">Plan PIT (artco/hari)</label><input type="number" id="p-pit" min="0"></div>
+        <div class="fld"><label for="p-rom">Plan ROM (artco/hari)</label><input type="number" id="p-rom" min="0"></div>
         <div class="fld"><label for="p-port">Plan PORT (artco/hari)</label><input type="number" id="p-port" min="0"></div>
       </div>
       <p class="hint">Plan dipakai untuk garis plan di grafik dan persen capaian.</p>
@@ -153,6 +155,7 @@
     </div>
     <div class="panel">
       <h3>Blok <button class="btn ghost sm inline" data-add="bloks" type="button">+ Blok</button></h3>
+      <p class="hint" style="margin:0 0 8px">Kolom Area menentukan blok muncul di area mana pada aplikasi lapangan.</p>
       <div class="scroll"><table class="tbl edit" id="e-bloks"></table></div>
     </div>
   </div>

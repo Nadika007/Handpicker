@@ -8,7 +8,7 @@
 create table if not exists m_area (
   id      text primary key,
   nama    text not null,
-  lokasi  text not null default 'PIT' check (lokasi in ('PIT','PORT')),
+  lokasi  text not null default 'PIT' check (lokasi in ('PIT','PORT','ROM')),
   lat     text default '',
   lng     text default ''
 );
@@ -19,7 +19,8 @@ create table if not exists m_seam (
 );
 create table if not exists m_blok (
   id    text primary key,
-  nama  text not null
+  nama  text not null,
+  area  text default ''              -- ID area pemilik blok
 );
 create table if not exists param (
   nama  text primary key,
@@ -31,7 +32,7 @@ create table if not exists laporan (
   id            text primary key,              -- ID dari HP -> upsert anti dobel
   tanggal       date not null,
   shift         int  not null check (shift in (1,2)),
-  lokasi        text not null check (lokasi in ('PIT','PORT')),
+  lokasi        text not null check (lokasi in ('PIT','PORT','ROM')),
   area_id       text,
   area_nama     text,
   jetty         text default '',
@@ -135,3 +136,5 @@ insert into m_area (id, nama, lokasi) values
 on conflict do nothing;
 
 grant select on v_detail, v_rekap to anon, authenticated;
+
+-- daftar blok, area ROM, dan koordinat: jalankan juga supabase/update_02_blok_rom.sql

@@ -11,7 +11,7 @@ Tanpa alamat server, keduanya berjalan dalam **mode demo** (data hanya di browse
 
 ## 1. Siapkan Supabase
 
-1. Buka proyek Supabase → **SQL Editor** → New query → tempel isi `supabase/schema.sql` → **Run**.
+1. Buka proyek Supabase → **SQL Editor** → New query → tempel isi `supabase/schema.sql` → **Run**, lalu ulangi dengan `supabase/update_02_blok_rom.sql` (lokasi ROM, ROM Stock 1–4, 86 blok dari blok.shp).
    Ini membuat tabel `laporan`, `m_area`, `m_seam`, `m_blok`, `param`, view `v_detail` & `v_rekap`, bucket foto `foto`, dan aturan keamanan.
 2. **Authentication → Users → Add user**: buat akun email + password untuk QC (dipakai login di dashboard untuk mengubah master).
 3. **Project Settings → API**: salin *Project URL* dan *anon / publishable key*.
@@ -47,9 +47,9 @@ KEY: "anon-key-anda",
 
 Setiap laporan punya ID dari HP. Server melakukan **upsert** berdasarkan ID: kiriman ulang atau laporan yang diedit memperbarui baris yang sama.
 
-## Peta poligon area (opsional)
+## Peta blok & ROM
 
-Taruh `data/areas.geojson` (WGS84 / EPSG:4326) dengan properti `id` sama dengan ID area. Tanpa file ini, peta memakai titik lat/lng per area dari Setelan Database.
+`data/peta.geojson` (WGS84) berisi poligon blok dari `blok.shp` (properti `id` = nama blok, `area` = ID area) dan batas ROM Stock 1–4 dari DXF (UTM 50S, properti `id` = ROM-1..4). Dashboard mewarnai poligon sesuai artco. Area tanpa poligon tampil sebagai titik dari lat/lng di Setelan Database.
 
 ## Struktur
 

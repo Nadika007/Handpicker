@@ -44,6 +44,8 @@ function setSeg(sel, val){ $$(sel+" button").forEach(b => b.setAttribute("aria-p
 function bindSeg(sel, cb){
   $(sel).addEventListener("click", e => { const b = e.target.closest("button"); if(!b) return; setSeg(sel, b.dataset.v); cb(b.dataset.v); });
 }
+// blok yang dipilih mengikuti area (blok tanpa area tampil di semua area)
+const bloksOfArea = () => MASTERS.bloks.filter(b => !b.area || b.area === form.area);
 const areaName = id => (MASTERS.areas.find(a=>a.id===String(id))||{}).nama || id || "";
 const seamName = id => (MASTERS.seams.find(x=>x.id===String(id))||{}).nama || id || "";
 const blokName = id => (MASTERS.bloks.find(x=>x.id===String(id))||{}).nama || id || "";
@@ -93,7 +95,7 @@ function paintRows(){
         </div>
         <div class="grid3">
           <div class="fld"><label>Seam</label><select data-k="seam" data-i="${i}" class="${seamBad?"bad":""}">${optList(MASTERS.seams, r.seam, "-")}</select></div>
-          <div class="fld"><label>Blok</label><select data-k="blok" data-i="${i}">${optList(MASTERS.bloks, r.blok, "-")}</select></div>
+          <div class="fld"${bloksOfArea().length||r.blok?"":" hidden"}><label>Blok</label><select data-k="blok" data-i="${i}">${optList(bloksOfArea(), r.blok, "-")}</select></div>
           <div class="fld"><label>Slot</label><input data-k="slot" data-i="${i}" value="${esc(r.slot)}" placeholder="mis. 7"></div>
         </div>
         <div class="fld"><label>Jam kerja</label><input data-k="jam" data-i="${i}" value="${esc(r.jam)}" placeholder="07-12"></div>
@@ -140,7 +142,12 @@ function forkIfIdentityChanged(){
 }
 $("#f-tgl").oninput = e => { forkIfIdentityChanged(); form.tanggal = e.target.value; paintHeader(); refresh(); };
 $("#f-jam").oninput = e => { form.jam = e.target.value; drawCard(); };
-$("#f-area").onchange = e => { form.area = e.target.value; drawCard(); };
+$("#f-area").onchange = e => {
+  form.area = e.target.value;
+  const ok = new Set(bloksOfArea().map(b=>b.id));
+  form.rows.forEach(r => { if(r.blok && !ok.has(r.blok)) r.blok = ""; });   // blok area lain dikosongkan
+  paintRows(); drawCard();
+};
 $("#f-jetty").oninput = e => { form.jetty = e.target.value; drawCard(); };
 $("#f-planparting").oninput = e => { form.planParting = num(e.target.value); drawCard(); };
 $("#f-tim").oninput = e => { form.tim = num(e.target.value); drawCard(); };

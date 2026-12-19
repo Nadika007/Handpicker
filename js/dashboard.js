@@ -105,7 +105,7 @@ function lines(list){
 }
 function planPerDay(){
   const p = MASTERS.params;
-  return LOK==="PIT" ? p.planPIT : LOK==="PORT" ? p.planPORT : (p.planPIT + p.planPORT);
+  return LOK==="ALL" ? (p.planPIT + p.planPORT + p.planROM) : (p["plan"+LOK] || 0);
 }
 
 /* ---------------- ringkasan ---------------- */
@@ -157,6 +157,14 @@ function paintSummary(){
   $("#cb-seam").style.height = Math.max(160, sm.length*34+40) + "px";
   mkChart("c-seam", hbar(sm.map(([k])=>"Seam "+seamName(k)), sm.map(x=>x[1])));
 
+  // per blok (15 teratas)
+  const byBlok = {}; L.forEach(x => { if(!x.r.blok) return; byBlok[x.r.blok] = (byBlok[x.r.blok]||0) + x.a; });
+  const bk = Object.entries(byBlok).sort((a,b)=>b[1]-a[1]).slice(0,15);
+  $("#cb-blok").style.height = Math.max(120, bk.length*30+40) + "px";
+  if(bk.length){ if(!$("#c-blok") || $("#c-blok").hidden) $("#cb-blok").innerHTML = '<canvas id="c-blok"></canvas>'; }
+  if(bk.length) mkChart("c-blok", hbar(bk.map(([k])=>k), bk.map(x=>x[1])));
+  else { if(charts["c-blok"]) { charts["c-blok"].destroy(); delete charts["c-blok"]; } $("#cb-blok").innerHTML = '<div class="empty-state">Belum ada laporan yang mengisi blok.</div><canvas id="c-blok" hidden></canvas>'; }
+
   // shift & cuaca
   const grp = {};
   VIEW.forEach(e => { const k = "Shift " + e.shift; grp[k] = grp[k] || { n:0, a:0, cuaca:{} }; grp[k].n++; grp[k].a += num(e.totalArtco); grp[k].cuaca[e.cuaca] = (grp[k].cuaca[e.cuaca]||0)+1; });
@@ -175,12 +183,12 @@ function hbar(labels, data){
 /* ---------------- peta ---------------- */
 async function loadGeo(){
   if(geo !== undefined) return geo;
-  try{ const r = await fetch("data/areas.geojson", {cache:"no-cache"}); geo = r.ok ? await r.json() : null; }catch(e){ geo = null; }
+  try{ const r = await fetch("data/peta.geojson", {cache:"no-cache"}); geo = r.ok ? await r.json() : null; }catch(e){ geo = null; }
   return geo;
 }
 // ramp sekuensial satu hue (biru), terang -> gelap
 const RAMP = ["#dbe9f9","#b0cff2","#7fb1ea","#4f92e2","#257de0","#1a5fae","#11427b"];
-const rampOf = (v, max) => v<=0 ? "#EEF0EC" : RAMP[Math.min(RAMP.length-1, Math.floor(v/max*(RAMP.length-1)+0.0001))];
+const rampOf = (v, max) => v<=0 ? "#F4F5F1" : RAMP[Math.min(RAMP.length-1, Math.floor(v/max*(RAMP.length-1)+0.0001))];
 
 async function paintMap(){
   const L0 = window.L;
@@ -196,39 +204,65 @@ async function paintMap(){
   if(mapLayer) mapLayer.remove();
   mapLayer = L0.layerGroup().addTo(map);
 
-  const stat = {};
+  // statistik per area dan per blok
+  const stat = {}, sBlok = {};
   VIEW.forEach(e => { const s = stat[e.area] = stat[e.area] || { a:0, n:0, nama:e.areaNama }; s.a += num(e.totalArtco); s.n++; });
+  lines(VIEW).forEach(({e, r, a}) => { if(!r.blok) return; const s = sBlok[r.blok] = sBlok[r.blok] || { a:0, ids:new Set() }; s.a += a; s.ids.add(e.id); });
   const areas = MASTERS.areas.filter(a => LOK==="ALL" || a.lokasi===LOK);
+  const areaIds = new Set(areas.map(a => a.id));
   const max = Math.max(1, ...areas.map(a => (stat[a.id]||{}).a || 0));
-  const bounds = [];
+  const maxB = Math.max(1, ...Object.values(sBlok).map(s => s.a));
+  const drawn = new Set();
   const g = await loadGeo();
   if(g && g.features){
     L0.geoJSON(g, {
-      filter: f => areas.some(a => a.id === String((f.properties||{}).id)),
-      style: f => { const v = (stat[String(f.properties.id)]||{}).a || 0; return { color:"#15171B", weight:1.5, fillColor:rampOf(v,max), fillOpacity:.75 }; },
-      onEachFeature: (f, lyr) => { const id = String(f.properties.id); lyr.bindPopup(popup(id, stat[id])); try{ bounds.push(lyr.getBounds()); }catch(e){} }
+      filter: f => { const p = f.properties||{}; return p.jenis==="BLOK" ? areaIds.has(p.area) || (LOK==="ALL") || LOK==="PIT" : areaIds.has(String(p.id)); },
+      style: f => {
+        const p = f.properties, isB = p.jenis==="BLOK";
+        const v = isB ? (sBlok[p.id]||{}).a || 0 : (stat[p.id]||{}).a || 0;
+        return { color: isB ? "#15171B" : "#FFB000", weight: isB ? 1 : 2.5, fillColor: rampOf(v, isB ? maxB : max), fillOpacity: v ? .8 : .35 };
+      },
+      onEachFeature: (f, lyr) => {
+        const p = f.properties;
+        if(p.jenis==="BLOK"){
+          drawn.add(p.area);                       // area ini sudah terwakili poligon blok
+          const s = sBlok[p.id] || { a:0, ids:new Set() };
+          lyr.bindPopup(`<b>Blok ${esc(p.id)}</b><br>${esc(areaName(p.area))}<br>${fmt(s.a)} artco · ${fmt(s.a*kg()/1000)} ton<br>${s.ids.size} laporan`);
+          lyr.bindTooltip(`${p.id}: ${fmt(s.a)}`, { sticky:true });
+        } else {
+          drawn.add(String(p.id));
+          lyr.bindPopup(popup(String(p.id), stat[p.id]) + (p.kapasitas ? `<br>Kapasitas ${esc(p.kapasitas)}` : ""));
+          lyr.bindTooltip(`${p.nama}: ${fmt((stat[p.id]||{}).a||0)} artco`, { sticky:true });
+        }
+      }
     }).addTo(mapLayer);
   }
+  // area tanpa poligon -> lingkaran dari koordinat
   areas.forEach(a => {
+    if(drawn.has(a.id)) return;
     const lat = parseFloat(a.lat), lng = parseFloat(a.lng);
     if(!isFinite(lat) || !isFinite(lng)) return;
     const v = (stat[a.id]||{}).a || 0;
-    const m = L0.circleMarker([lat,lng], { radius: 8 + Math.sqrt(v/max)*22, color:"#fff", weight:2, fillColor: v ? COL.s1 : "#8A9099", fillOpacity:.85 })
-      .bindPopup(popup(a.id, stat[a.id])).bindTooltip(`${a.nama}: ${fmt(v)} artco`, { direction:"top" });
-    m.addTo(mapLayer); bounds.push(L0.latLng(lat,lng));
+    L0.circleMarker([lat,lng], { radius: 8 + Math.sqrt(v/max)*22, color:"#fff", weight:2, fillColor: v ? COL.s1 : "#8A9099", fillOpacity:.85 })
+      .bindPopup(popup(a.id, stat[a.id])).bindTooltip(`${a.nama}: ${fmt(v)} artco`, { direction:"top" }).addTo(mapLayer);
   });
-  if(bounds.length){ try{ map.fitBounds(L0.featureGroup(mapLayer.getLayers()).getBounds(), { padding:[40,40], maxZoom:15 }); }catch(e){} }
+  try{ const b = L0.featureGroup(mapLayer.getLayers()).getBounds(); if(b.isValid()) map.fitBounds(b, { padding:[30,30], maxZoom:16 }); }catch(e){}
 
   const rows = areas.map(a => ({ a, s: stat[a.id] || { a:0, n:0 } })).sort((x,y)=>y.s.a-x.s.a);
+  const topB = Object.entries(sBlok).sort((a,b)=>b[1].a-a[1].a).slice(0,10);
   $("#maplist").innerHTML = `<h3>Peringkat area</h3>` + (rows.length ? rows.map(({a,s}) => `
-    <div class="row" data-area="${esc(a.id)}"><div style="flex:1;min-width:0"><div>${esc(a.nama)} <span class="nocoord">${a.lokasi}${(a.lat&&a.lng)?"":" · belum ada koordinat"}</span></div>
-      <div class="bar" style="width:${Math.round(s.a/max*100)}%"></div></div><b>${fmt(s.a)}</b></div>`).join("") : `<div class="empty-state">Belum ada area. Tambahkan di Setelan Database.</div>`);
+    <div class="row" data-area="${esc(a.id)}"><div style="flex:1;min-width:0"><div>${esc(a.nama)} <span class="nocoord">${a.lokasi}${(a.lat&&a.lng)||drawn.has(a.id)?"":" · belum ada koordinat"}</span></div>
+      <div class="bar" style="width:${Math.round(s.a/max*100)}%"></div></div><b>${fmt(s.a)}</b></div>`).join("") : `<div class="empty-state">Belum ada area. Tambahkan di Setelan Database.</div>`)
+    + (topB.length ? `<h3 style="margin-top:14px">Blok teratas</h3>` + topB.map(([id,s]) => `
+    <div class="row" data-blok="${esc(id)}"><div style="flex:1;min-width:0"><div>${esc(id)}</div><div class="bar" style="width:${Math.round(s.a/maxB*100)}%"></div></div><b>${fmt(s.a)}</b></div>`).join("") : "");
 }
 function popup(id, s){
   s = s || { a:0, n:0 };
   return `<b>${esc(areaName(id, s.nama))}</b><br>${fmt(s.a)} artco · ${fmt(s.a*kg()/1000)} ton<br>${s.n} laporan`;
 }
 $("#maplist").addEventListener("click", e => {
+  const bl = e.target.closest("[data-blok]");
+  if(bl && map && geo){ const f = (geo.features||[]).find(f => f.properties.id === bl.dataset.blok); if(f){ map.fitBounds(L.geoJSON(f).getBounds(), { maxZoom:17 }); } return; }
   const r = e.target.closest("[data-area]"); if(!r || !map) return;
   const a = areaOf(r.dataset.area); if(!a || !a.lat) return toast("Area ini belum punya koordinat", true);
   map.setView([parseFloat(a.lat), parseFloat(a.lng)], 15);
@@ -282,7 +316,7 @@ const toDate = s => { const [y,m,d] = s.split("-").map(Number); return new Date(
 $("#m-xlsx").onclick = () => {
   if(!window.XLSX) return toast("Butuh koneksi internet untuk membuat Excel", true);
   const wb = XLSX.utils.book_new(), seams = MASTERS.seams;
-  ["PIT","PORT"].forEach(lok => {
+  ["PIT","ROM","PORT"].forEach(lok => {
     const m = buildMatrix(lok);
     const aoa = [["TANGGAL", ...seams.flatMap(s => ["SEAM "+s.nama+" SH1", "SEAM "+s.nama+" SH2"]), "TOTAL ARTCO", "TON"]];
     const ds = days(), nCol = seams.length*2 + 2;
@@ -365,7 +399,7 @@ $("#modal").onclick = e => { if(e.target.id==="modal") $("#modal").hidden = true
 const EDIT = {
   areas: [["id","ID"],["nama","Nama area"],["lokasi","Lokasi"],["lat","Lat"],["lng","Lng"]],
   seams: [["id","ID"],["nama","Nama seam"]],
-  bloks: [["id","ID"],["nama","Nama blok"]]
+  bloks: [["id","ID"],["nama","Nama blok"],["area","Area"]]
 };
 let draft = null;
 function paintSettings(){
@@ -373,7 +407,7 @@ function paintSettings(){
   $("#s-url").value = c.url; $("#s-key").value = c.key;
   paintLogin();
   draft = JSON.parse(JSON.stringify(MASTERS));
-  $("#p-kg").value = draft.params.kgArtco; $("#p-pit").value = draft.params.planPIT; $("#p-port").value = draft.params.planPORT;
+  $("#p-kg").value = draft.params.kgArtco; $("#p-pit").value = draft.params.planPIT; $("#p-port").value = draft.params.planPORT; $("#p-rom").value = draft.params.planROM;
   $("#demotools").hidden = !HPK.isDemo();
   Object.keys(EDIT).forEach(paintEditor);
 }
@@ -381,7 +415,8 @@ function paintEditor(kind){
   const cols = EDIT[kind];
   $("#e-"+kind).innerHTML = `<tr>${cols.map(c=>`<th>${c[1]}</th>`).join("")}<th></th></tr>` +
     (draft[kind].length ? draft[kind].map((row,i) => `<tr>${cols.map(([k]) => `<td>${k==="lokasi"
-      ? `<select data-kind="${kind}" data-i="${i}" data-k="lokasi"><option${row.lokasi==="PIT"?" selected":""}>PIT</option><option${row.lokasi==="PORT"?" selected":""}>PORT</option></select>`
+      ? `<select data-kind="${kind}" data-i="${i}" data-k="lokasi">${HPK.LOKASI.map(l=>`<option${row.lokasi===l?" selected":""}>${l}</option>`).join("")}</select>`
+      : k==="area" ? `<select data-kind="${kind}" data-i="${i}" data-k="area"><option value="">(semua area)</option>${draft.areas.map(a=>`<option value="${esc(a.id)}"${row.area===a.id?" selected":""}>${esc(a.nama)}</option>`).join("")}</select>`
       : `<input data-kind="${kind}" data-i="${i}" data-k="${k}" value="${esc(row[k])}"${k==="lat"||k==="lng"?' inputmode="decimal"':""}>`}</td>`).join("")}
       <td><button class="x" data-delk="${kind}" data-i="${i}" aria-label="Hapus">&times;</button></td></tr>`).join("")
     : `<tr><td colspan="${cols.length+1}" class="z" style="padding:12px">Belum ada data</td></tr>`);
@@ -392,14 +427,14 @@ $("#t-setelan").addEventListener("input", e => {
 });
 $("#t-setelan").addEventListener("click", e => {
   const add = e.target.closest("[data-add]");
-  if(add){ const k = add.dataset.add; draft[k].push(k==="areas" ? {id:"",nama:"",lokasi:"PIT",lat:"",lng:""} : {id:"",nama:""}); paintEditor(k); return; }
+  if(add){ const k = add.dataset.add; draft[k].push(k==="areas" ? {id:"",nama:"",lokasi:"PIT",lat:"",lng:""} : k==="bloks" ? {id:"",nama:"",area:""} : {id:"",nama:""}); paintEditor(k); return; }
   const del = e.target.closest("[data-delk]");
   if(del){ const k = del.dataset.delk, i = +del.dataset.i;
     if(draft[k][i].id && !confirm(`Hapus "${draft[k][i].nama||draft[k][i].id}"? Laporan lama tetap ada, tapi namanya tampil sebagai ID.`)) return;
     draft[k].splice(i,1); paintEditor(k); }
 });
 $("#m-save").onclick = async () => {
-  draft.params = { kgArtco: num($("#p-kg").value)||60, planPIT: num($("#p-pit").value), planPORT: num($("#p-port").value) };
+  draft.params = { kgArtco: num($("#p-kg").value)||60, planPIT: num($("#p-pit").value), planPORT: num($("#p-port").value), planROM: num($("#p-rom").value) };
   for(const k of Object.keys(EDIT)){
     const ids = draft[k].map(x => String(x.id||"").trim());
     if(ids.some(x=>!x)) return toast(`Ada ${k==="areas"?"area":k==="seams"?"seam":"blok"} tanpa ID`, true);
@@ -440,7 +475,8 @@ $("#demo-gen").onclick = () => {
   for(const d = new Date(d0); d <= d1 && d <= today; d.setDate(d.getDate()+1)){
     for(const sh of [1,2]) m.areas.forEach(a => {
       if(rnd() < .25) return;
-      const rows = m.seams.filter(()=>rnd()<.6).map(s => ({ jam:sh===1?"07-12":"19-24", artco: Math.round(3+rnd()*14), seam:s.id, blok:"", slot:"", ket:rnd()<.3?"stock":"" }));
+      const bl = m.bloks.filter(b => b.area === a.id);
+      const rows = m.seams.filter(()=>rnd()<.6).map(s => ({ jam:sh===1?"07-12":"19-24", artco: Math.round(3+rnd()*14), seam:s.id, blok: bl.length ? bl[Math.floor(rnd()*bl.length)].id : "", slot:"", ket:rnd()<.3?"stock":"" }));
       if(!rows.length) return;
       const tot = rows.reduce((s,r)=>s+r.artco,0);
       out.push({ id:"demo-"+isoLocal(d)+"-"+sh+"-"+a.id, tanggal:isoLocal(d), shift:sh, jam:sh===1?"06.00-18.00 WIB":"18.00-06.00 WIB",
