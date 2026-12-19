@@ -45,7 +45,7 @@ KEY: "anon-key-anda",
 
 ## Slot port (update bulanan)
 
-Slot stockpile PORT disimpan di tabel `m_slot` (nama + poligon). Untuk SO bulan baru: zip file `.shp .dbf .prj .shx`, lalu Dashboard → Setelan Database → **Impor SHP slot (.zip)** → pilih area → **Simpan database master** (login QC). Nama slot diambil dari kolom `NAME`. Di aplikasi lapangan, kolom Slot otomatis jadi pilihan, dan memilih slot seperti "Slot 7 S26" mengisi Seam 26.
+Slot stockpile PORT disimpan di tabel `m_slot` (nama + poligon). Untuk SO bulan baru: zip file `.shp .dbf .prj .shx`, lalu Dashboard → Setelan Database → **Impor SHP slot (.zip)** → pilih area → **Simpan database master** (login QC). Nama slot diambil dari kolom `NAME`, cukup nomornya. Di aplikasi lapangan, kolom Slot otomatis jadi pilihan, dan slot cukup nomornya (mis. Slot 7); seam dipilih terpisah.
 
 ## Anti data dobel
 

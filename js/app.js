@@ -47,11 +47,6 @@ function bindSeg(sel, cb){
 // blok yang dipilih mengikuti area (blok tanpa area tampil di semua area)
 // slot stockpile mengikuti area (mis. PORT-BS); kalau area tidak punya daftar slot, slot diketik manual
 const slotsOfArea = () => (MASTERS.slots||[]).filter(x => !x.area || x.area === form.area);
-// "Slot 7 S26" -> seam 26 (hanya kalau seam itu ada di master)
-function seamFromSlot(name){
-  const m = /\bS\s?(\d{2})/i.exec(name||""); if(!m) return "";
-  const s = MASTERS.seams.find(x => x.id === m[1] || x.nama === m[1]); return s ? s.id : "";
-}
 const bloksOfArea = () => MASTERS.bloks.filter(b => !b.area || b.area === form.area);
 const areaName = id => (MASTERS.areas.find(a=>a.id===String(id))||{}).nama || id || "";
 const seamName = id => (MASTERS.seams.find(x=>x.id===String(id))||{}).nama || id || "";
@@ -127,7 +122,6 @@ $("#rows").addEventListener("input", e => {
   const i = +t.dataset.i, k = t.dataset.k;
   form.rows[i][k] = k==="artco" ? Math.max(0, num(t.value)) : t.value;   // seam & blok tetap STRING
   if(k==="seam") t.classList.toggle("bad", num(form.rows[i].artco)>0 && !t.value);
-  if(k==="slot" && t.tagName==="SELECT"){ const sm = seamFromSlot(t.value); if(sm && form.rows[i].seam !== sm){ form.rows[i].seam = sm; paintRows(); } }
   refresh();
 });
 $("#rows").addEventListener("click", e => {

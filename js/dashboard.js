@@ -467,14 +467,18 @@ $("#slot-file").onchange = async e => {
     const feats = (gj.features||[]).filter(x => x.geometry && /Polygon/.test(x.geometry.type));
     if(!feats.length) return toast("Tidak ada poligon di file itu", true);
     const nameOf = p => { const k = Object.keys(p||{}).find(k => /^(name|nama|slot|keterangan|ket)$/i.test(k)); return String(k ? p[k] : "").trim(); };
-    const neu = feats.map((x,i) => {
-      const nm = (nameOf(x.properties) || ("Slot " + (i+1))).replace(/^Slot\s*(\d+)/i, "Slot $1");
-      const geom = x.geometry.type === "MultiPolygon" ? { type:"Polygon", coordinates:x.geometry.coordinates[0] } : x.geometry;
-      const r7 = c => Array.isArray(c[0]) ? c.map(r7) : [ +c[0].toFixed(7), +c[1].toFixed(7) ];
-      return { id:nm, nama:nm, area, geom:{ type:"Polygon", coordinates:r7(geom.coordinates) } };
+    // "Slot 7 S26" -> "Slot 7": slot cukup nomornya (seam dipilih terpisah); tumpukan bernomor sama digabung
+    const r7 = c => Array.isArray(c[0]) ? c.map(r7) : [ +c[0].toFixed(7), +c[1].toFixed(7) ];
+    const grp = new Map();
+    feats.forEach((x,i) => {
+      const raw = nameOf(x.properties), m = /slot\s*(\d+)/i.exec(raw);
+      const nm = m ? "Slot " + m[1] : (raw || "Slot " + (i+1));
+      const polys = x.geometry.type === "MultiPolygon" ? x.geometry.coordinates : [x.geometry.coordinates];
+      grp.set(nm, (grp.get(nm) || []).concat(polys.map(r7)));
     });
-    const ids = neu.map(x=>x.id), dup = ids.find((x,i)=>ids.indexOf(x)!==i);
-    if(dup) return toast(`Nama slot "${dup}" dobel di file`, true);
+    const neu = [...grp.entries()].sort((a,b) => HPK.natCmp(a[0], b[0])).map(([nm, polys]) => ({ id:nm, nama:nm, area,
+      geom: polys.length === 1 ? { type:"Polygon", coordinates:polys[0] } : { type:"MultiPolygon", coordinates:polys } }));
+    const ids = neu.map(x=>x.id);
     if(!confirm(`Ganti ${draft.slots.filter(x=>x.area===area).length} slot lama di ${areaName(area)} dengan ${neu.length} slot dari file?\n${ids.join(", ")}`)) return;
     draft.slots = draft.slots.filter(x => x.area !== area && !ids.includes(x.id)).concat(neu);
     paintEditor("slots");
