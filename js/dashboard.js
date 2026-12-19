@@ -216,7 +216,8 @@ async function paintMap(){
   const g = await loadGeo();
   if(g && g.features){
     L0.geoJSON(g, {
-      filter: f => { const p = f.properties||{}; return p.jenis==="BLOK" ? areaIds.has(p.area) || (LOK==="ALL") || LOK==="PIT" : areaIds.has(String(p.id)); },
+      // poligon selalu digambar sesuai jenisnya (tidak bergantung isi master): BLOK = PIT, ROM = ROM
+      filter: f => { const p = f.properties||{}; return LOK==="ALL" || (p.jenis==="BLOK" && LOK==="PIT") || (p.jenis==="ROM" && LOK==="ROM"); },
       style: f => {
         const p = f.properties, isB = p.jenis==="BLOK";
         const v = isB ? (sBlok[p.id]||{}).a || 0 : (stat[p.id]||{}).a || 0;
@@ -231,7 +232,7 @@ async function paintMap(){
           lyr.bindTooltip(`${p.id}: ${fmt(s.a)}`, { sticky:true });
         } else {
           drawn.add(String(p.id));
-          lyr.bindPopup(popup(String(p.id), stat[p.id]) + (p.kapasitas ? `<br>Kapasitas ${esc(p.kapasitas)}` : ""));
+          lyr.bindPopup(popup(String(p.id), stat[p.id] || { a:0, n:0, nama:p.nama }) + (p.kapasitas ? `<br>Kapasitas ${esc(p.kapasitas)}` : ""));
           lyr.bindTooltip(`${p.nama}: ${fmt((stat[p.id]||{}).a||0)} artco`, { sticky:true });
         }
       }
@@ -248,7 +249,9 @@ async function paintMap(){
   });
   try{ const b = L0.featureGroup(mapLayer.getLayers()).getBounds(); if(b.isValid()) map.fitBounds(b, { padding:[30,30], maxZoom:16 }); }catch(e){}
 
-  const rows = areas.map(a => ({ a, s: stat[a.id] || { a:0, n:0 } })).sort((x,y)=>y.s.a-x.s.a);
+  const extra = ((g && g.features) || []).filter(f => f.properties.jenis==="ROM" && (LOK==="ALL"||LOK==="ROM") && !areaIds.has(f.properties.id))
+    .map(f => ({ id:f.properties.id, nama:f.properties.nama, lokasi:"ROM", lat:"", lng:"" }));
+  const rows = areas.concat(extra).map(a => ({ a, s: stat[a.id] || { a:0, n:0 } })).sort((x,y)=>y.s.a-x.s.a);
   const topB = Object.entries(sBlok).sort((a,b)=>b[1].a-a[1].a).slice(0,10);
   $("#maplist").innerHTML = `<h3>Peringkat area</h3>` + (rows.length ? rows.map(({a,s}) => `
     <div class="row" data-area="${esc(a.id)}"><div style="flex:1;min-width:0"><div>${esc(a.nama)} <span class="nocoord">${a.lokasi}${(a.lat&&a.lng)||drawn.has(a.id)?"":" · belum ada koordinat"}</span></div>
@@ -264,6 +267,8 @@ $("#maplist").addEventListener("click", e => {
   const bl = e.target.closest("[data-blok]");
   if(bl && map && geo){ const f = (geo.features||[]).find(f => f.properties.id === bl.dataset.blok); if(f){ map.fitBounds(L.geoJSON(f).getBounds(), { maxZoom:17 }); } return; }
   const r = e.target.closest("[data-area]"); if(!r || !map) return;
+  const gf = geo && (geo.features||[]).find(f => f.properties.id === r.dataset.area);
+  if(gf){ map.fitBounds(L.geoJSON(gf).getBounds(), { maxZoom:17 }); return; }
   const a = areaOf(r.dataset.area); if(!a || !a.lat) return toast("Area ini belum punya koordinat", true);
   map.setView([parseFloat(a.lat), parseFloat(a.lng)], 15);
 });
