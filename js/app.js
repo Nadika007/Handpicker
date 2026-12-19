@@ -45,6 +45,13 @@ function bindSeg(sel, cb){
   $(sel).addEventListener("click", e => { const b = e.target.closest("button"); if(!b) return; setSeg(sel, b.dataset.v); cb(b.dataset.v); });
 }
 // blok yang dipilih mengikuti area (blok tanpa area tampil di semua area)
+// slot stockpile mengikuti area (mis. PORT-BS); kalau area tidak punya daftar slot, slot diketik manual
+const slotsOfArea = () => (MASTERS.slots||[]).filter(x => !x.area || x.area === form.area);
+// "Slot 7 S26" -> seam 26 (hanya kalau seam itu ada di master)
+function seamFromSlot(name){
+  const m = /\bS\s?(\d{2})/i.exec(name||""); if(!m) return "";
+  const s = MASTERS.seams.find(x => x.id === m[1] || x.nama === m[1]); return s ? s.id : "";
+}
 const bloksOfArea = () => MASTERS.bloks.filter(b => !b.area || b.area === form.area);
 const areaName = id => (MASTERS.areas.find(a=>a.id===String(id))||{}).nama || id || "";
 const seamName = id => (MASTERS.seams.find(x=>x.id===String(id))||{}).nama || id || "";
@@ -96,7 +103,9 @@ function paintRows(){
         <div class="grid3">
           <div class="fld"><label>Seam</label><select data-k="seam" data-i="${i}" class="${seamBad?"bad":""}">${optList(MASTERS.seams, r.seam, "-")}</select></div>
           <div class="fld"${bloksOfArea().length||r.blok?"":" hidden"}><label>Blok</label><select data-k="blok" data-i="${i}">${optList(bloksOfArea(), r.blok, "-")}</select></div>
-          <div class="fld"><label>Slot</label><input data-k="slot" data-i="${i}" value="${esc(r.slot)}" placeholder="mis. 7"></div>
+          <div class="fld"><label>Slot</label>${slotsOfArea().length
+            ? `<select data-k="slot" data-i="${i}">${optList(slotsOfArea(), r.slot, "-")}</select>`
+            : `<input data-k="slot" data-i="${i}" value="${esc(r.slot)}" placeholder="mis. 7">`}</div>
         </div>
         <div class="fld"><label>Jam kerja</label><input data-k="jam" data-i="${i}" value="${esc(r.jam)}" placeholder="07-12"></div>
         <div class="fld"><label>Keterangan</label><input data-k="ket" data-i="${i}" value="${esc(r.ket)}" placeholder="stock / ROM / dsb"></div>
@@ -118,6 +127,7 @@ $("#rows").addEventListener("input", e => {
   const i = +t.dataset.i, k = t.dataset.k;
   form.rows[i][k] = k==="artco" ? Math.max(0, num(t.value)) : t.value;   // seam & blok tetap STRING
   if(k==="seam") t.classList.toggle("bad", num(form.rows[i].artco)>0 && !t.value);
+  if(k==="slot" && t.tagName==="SELECT"){ const sm = seamFromSlot(t.value); if(sm && form.rows[i].seam !== sm){ form.rows[i].seam = sm; paintRows(); } }
   refresh();
 });
 $("#rows").addEventListener("click", e => {
@@ -144,8 +154,9 @@ $("#f-tgl").oninput = e => { forkIfIdentityChanged(); form.tanggal = e.target.va
 $("#f-jam").oninput = e => { form.jam = e.target.value; drawCard(); };
 $("#f-area").onchange = e => {
   form.area = e.target.value;
-  const ok = new Set(bloksOfArea().map(b=>b.id));
-  form.rows.forEach(r => { if(r.blok && !ok.has(r.blok)) r.blok = ""; });   // blok area lain dikosongkan
+  const ok = new Set(bloksOfArea().map(b=>b.id)), okS = new Set(slotsOfArea().map(x=>x.id));
+  form.rows.forEach(r => { if(r.blok && !ok.has(r.blok)) r.blok = "";                      // blok area lain dikosongkan
+    if(r.slot && slotsOfArea().length && !okS.has(r.slot)) r.slot = ""; });
   paintRows(); drawCard();
 };
 $("#f-jetty").oninput = e => { form.jetty = e.target.value; drawCard(); };
@@ -509,7 +520,7 @@ function paintStat(){
   $("#stat").innerHTML = `<b>${ENTRIES.length}</b> laporan tersimpan · <b>${pend}</b> menunggu kirim<br>Penyimpanan: ${esc(modeTxt)}<br>ID perangkat: <code>${esc(ID.deviceId)}</code>`;
 }
 function paintMasterStat(){
-  $("#masterstat").innerHTML = `Area: <b>${MASTERS.areas.length}</b> · Seam: <b>${MASTERS.seams.length}</b> · Blok: <b>${MASTERS.bloks.length}</b> · 1 artco = <b>${kgArtco()}</b> kg` + (HPK.isDemo() ? " · <b>(master lokal/demo)</b>" : "");
+  $("#masterstat").innerHTML = `Area: <b>${MASTERS.areas.length}</b> · Seam: <b>${MASTERS.seams.length}</b> · Blok: <b>${MASTERS.bloks.length}</b> · Slot: <b>${(MASTERS.slots||[]).length}</b> · 1 artco = <b>${kgArtco()}</b> kg` + (HPK.isDemo() ? " · <b>(master lokal/demo)</b>" : "");
 }
 
 /* ---------- navigasi ---------- */

@@ -66,7 +66,7 @@
     <div id="map"></div>
     <div class="maplist panel" id="maplist"></div>
   </div>
-  <p class="hint">Poligon blok (dari blok.shp) dan petak ROM A/B/C diwarnai sesuai jumlah artco periode terpilih — makin gelap makin banyak. Area tanpa poligon tampil sebagai lingkaran dari koordinat di Setelan Database. Sumber peta: <code>data/peta.geojson</code>.</p>
+  <p class="hint">Poligon blok (dari blok.shp), petak ROM A/B/C, dan slot port diwarnai sesuai jumlah artco periode terpilih — makin gelap makin banyak. Area tanpa poligon tampil sebagai lingkaran dari koordinat di Setelan Database. Sumber peta: <code>data/peta.geojson</code>.</p>
 </section>
 
 <!-- ===================== MATRIKS ===================== -->
@@ -159,6 +159,16 @@
       <div class="scroll"><table class="tbl edit" id="e-bloks"></table></div>
     </div>
   </div>
+  <div class="panel">
+    <h3>Slot stockpile <button class="btn ghost sm inline" data-add="slots" type="button">+ Slot</button></h3>
+    <div class="btnrow" style="grid-template-columns:1fr auto;align-items:end">
+      <div class="fld" style="margin:0"><label for="slot-area">Area slot</label><select id="slot-area"></select></div>
+      <button class="btn hivis sm" id="slot-imp" type="button" style="width:auto;padding:11px 14px">Impor SHP slot (.zip)</button>
+    </div>
+    <input type="file" id="slot-file" accept=".zip" hidden>
+    <p class="hint" style="margin:0 0 8px">Untuk update bulanan (mis. SO port): zip file .shp .dbf .prj .shx, impor di sini, lalu Simpan. Nama slot diambil dari kolom NAME. Slot lama di area itu diganti.</p>
+    <div class="scroll"><table class="tbl edit" id="e-slots"></table></div>
+  </div>
   <button class="btn primary" id="m-save" type="button">Simpan database master</button>
 </section>
 </main>
@@ -169,6 +179,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/shpjs@6.2.0/dist/shp.min.js"></script>
 <script src="js/config.js"></script>
 <script src="js/api.js"></script>
 <script src="js/dashboard.js"></script>

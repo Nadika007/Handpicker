@@ -100,11 +100,12 @@ const HPK = (() => {
         await req("/rest/v1/param?select=nama&limit=1");
         return { ok:true, nama:"Supabase" };
       case "masters": {
-        const [a, s, b, pr] = await Promise.all([
+        const [a, s, b, pr, sl] = await Promise.all([
           req("/rest/v1/m_area?select=*&order=lokasi,nama"), req("/rest/v1/m_seam?select=*&order=urut,id"),
-          req("/rest/v1/m_blok?select=*"), req("/rest/v1/param?select=*") ]);
+          req("/rest/v1/m_blok?select=*"), req("/rest/v1/param?select=*"),
+          req("/rest/v1/m_slot?select=*").catch(() => []) ]);       // tabel slot opsional (update_04)
         const params = {}; (pr||[]).forEach(x => params[x.nama] = Number(x.nilai));
-        return { ok:true, areas:a, seams:s, bloks:b, params };
+        return { ok:true, areas:a, seams:s, bloks:b, params, slots:sl };
       }
       case "upsert":
         await req("/rest/v1/laporan?on_conflict=id", { method:"POST", body:[toRow(p.entry)], headers:{ Prefer:"resolution=merge-duplicates,return=minimal" } });
@@ -133,6 +134,8 @@ const HPK = (() => {
         await sync("m_area", m.areas);
         await sync("m_seam", m.seams.map((x,i) => ({ ...x, urut:i+1 })));
         await sync("m_blok", m.bloks);
+        try{ await sync("m_slot", m.slots); }
+        catch(e){ if(!/m_slot|does not exist|schema cache/i.test(e.message)) throw e; }   // update_04 belum dijalankan
         await req("/rest/v1/param?on_conflict=nama", { method:"POST", auth:true, headers:{ Prefer:"resolution=merge-duplicates,return=minimal" },
           body: Object.entries(m.params).map(([nama,nilai]) => ({ nama, nilai })) });
         return { ok:true };
@@ -155,6 +158,7 @@ const HPK = (() => {
     bloks: [ { id:"HRP_B76", nama:"HRP_B76", area:"PIT-HRP" }, { id:"HRP_B77", nama:"HRP_B77", area:"PIT-HRP" },
              { id:"AU_BL_001", nama:"AU_BL_001", area:"PIT-AFU" }, { id:"AU_BL_002", nama:"AU_BL_002", area:"PIT-AFU" },
              { id:"A1", nama:"A1", area:"ROM-A" }, { id:"A2", nama:"A2", area:"ROM-A" }, { id:"A3", nama:"A3", area:"ROM-A" }, { id:"B1", nama:"B1", area:"ROM-B" }, { id:"B2", nama:"B2", area:"ROM-B" }, { id:"B3", nama:"B3", area:"ROM-B" }, { id:"B4", nama:"B4", area:"ROM-B" }, { id:"B5", nama:"B5", area:"ROM-B" }, { id:"C1", nama:"C1", area:"ROM-C" } ],
+    slots: [{"id":"Slot 4 S25LL", "nama":"Slot 4 S25LL", "area":"PORT-BS"}, {"id":"Slot 7 S25", "nama":"Slot 7 S25", "area":"PORT-BS"}, {"id":"Slot 7 S26", "nama":"Slot 7 S26", "area":"PORT-BS"}, {"id":"Slot 8 S26", "nama":"Slot 8 S26", "area":"PORT-BS"}, {"id":"Slot 9 S26", "nama":"Slot 9 S26", "area":"PORT-BS"}, {"id":"Slot 12 S26", "nama":"Slot 12 S26", "area":"PORT-BS"}, {"id":"Slot 13 S25", "nama":"Slot 13 S25", "area":"PORT-BS"}, {"id":"Slot 14 S25 Crush", "nama":"Slot 14 S25 Crush", "area":"PORT-BS"}, {"id":"Slot 14 S30", "nama":"Slot 14 S30", "area":"PORT-BS"}, {"id":"Slot 15 S25 Crush", "nama":"Slot 15 S25 Crush", "area":"PORT-BS"}, {"id":"Slot 15 S30", "nama":"Slot 15 S30", "area":"PORT-BS"}],
     params: { kgArtco: 60, planPIT: 0, planPORT: 0, planROM: 0 }
   };
   function localMasters(){
@@ -168,6 +172,7 @@ const HPK = (() => {
     return {
       areas: (m.areas||[]).map(a => ({ id:s(a.id), nama:s(a.nama), lokasi:LOKASI.includes(s(a.lokasi).toUpperCase())?s(a.lokasi).toUpperCase():"PIT", lat:s(a.lat), lng:s(a.lng) })).filter(a=>a.id),
       seams: (m.seams||[]).map(x => ({ id:s(x.id), nama:s(x.nama)||s(x.id) })).filter(x=>x.id),
+      slots: (m.slots||[]).map(x => ({ id:s(x.id), nama:s(x.nama)||s(x.id), area:s(x.area), geom: x.geom && typeof x.geom === "object" ? x.geom : null })).filter(x=>x.id).sort((a,b)=>natCmp(a.nama,b.nama)),
       bloks: (m.bloks||[]).map(x => ({ id:s(x.id), nama:s(x.nama)||s(x.id), area:s(x.area) })).filter(x=>x.id).sort((a,b)=>natCmp(a.area+" "+a.nama, b.area+" "+b.nama)),
       params: {
         kgArtco: Number((m.params||{}).kgArtco) || 60,

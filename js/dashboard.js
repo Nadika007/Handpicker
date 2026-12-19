@@ -12,7 +12,7 @@ let ALL = [];            // semua laporan periode terpilih (sebelum filter lokas
 let VIEW = [];           // sesudah filter lokasi
 let LOK = "ALL", MLOK = "PIT", TAB = "ringkasan";
 const charts = {};
-let map = null, mapLayer = null, geo = undefined;
+let map = null, mapLayer = null, geo = undefined, mapFeatures = [];
 
 function toast(msg, err){
   const t=$("#toast"); t.textContent=msg; t.className = err ? "show err" : "show";
@@ -186,6 +186,15 @@ async function loadGeo(){
   try{ const r = await fetch("data/peta.geojson", {cache:"no-cache"}); geo = r.ok ? await r.json() : null; }catch(e){ geo = null; }
   return geo;
 }
+// poligon slot: dari master (Supabase, bisa diganti lewat Impor SHP); cadangan data/slot.geojson
+let slotGeoFile;
+async function slotFeatures(){
+  const fromMaster = (MASTERS.slots||[]).filter(x => x.geom).map(x => ({ type:"Feature", geometry:x.geom,
+    properties:{ id:x.id, nama:x.nama, jenis:"SLOT", lokasi:(areaOf(x.area)||{}).lokasi||"PORT", area:x.area } }));
+  if(fromMaster.length) return fromMaster;
+  if(slotGeoFile === undefined){ try{ const r = await fetch("data/slot.geojson", {cache:"no-cache"}); slotGeoFile = r.ok ? await r.json() : null; }catch(e){ slotGeoFile = null; } }
+  return (slotGeoFile && slotGeoFile.features) || [];
+}
 // ramp sekuensial satu hue (biru), terang -> gelap
 const RAMP = ["#dbe9f9","#b0cff2","#7fb1ea","#4f92e2","#257de0","#1a5fae","#11427b"];
 const rampOf = (v, max) => v<=0 ? "#F4F5F1" : RAMP[Math.min(RAMP.length-1, Math.floor(v/max*(RAMP.length-1)+0.0001))];
@@ -207,28 +216,33 @@ async function paintMap(){
   // statistik per area dan per blok
   const stat = {}, sBlok = {};
   VIEW.forEach(e => { const s = stat[e.area] = stat[e.area] || { a:0, n:0, nama:e.areaNama }; s.a += num(e.totalArtco); s.n++; });
-  lines(VIEW).forEach(({e, r, a}) => { if(!r.blok) return; const s = sBlok[r.blok] = sBlok[r.blok] || { a:0, ids:new Set() }; s.a += a; s.ids.add(e.id); });
+  const sSlot = {};
+  lines(VIEW).forEach(({e, r, a}) => {
+    if(r.blok){ const s = sBlok[r.blok] = sBlok[r.blok] || { a:0, ids:new Set() }; s.a += a; s.ids.add(e.id); }
+    if(r.slot){ const s = sSlot[r.slot] = sSlot[r.slot] || { a:0, ids:new Set() }; s.a += a; s.ids.add(e.id); }
+  });
   const areas = MASTERS.areas.filter(a => LOK==="ALL" || a.lokasi===LOK);
   const areaIds = new Set(areas.map(a => a.id));
   const max = Math.max(1, ...areas.map(a => (stat[a.id]||{}).a || 0));
-  const maxB = Math.max(1, ...Object.values(sBlok).map(s => s.a));
+  const maxB = Math.max(1, ...Object.values(sBlok).map(s => s.a), ...Object.values(sSlot).map(s => s.a));
   const drawn = new Set();
-  const g = await loadGeo();
-  if(g && g.features){
+  const g0 = await loadGeo();
+  const g = { type:"FeatureCollection", features: ((g0 && g0.features) || []).concat(await slotFeatures()) };
+  if(g.features.length){
     L0.geoJSON(g, {
       // poligon selalu digambar sesuai lokasinya di peta.geojson (tidak bergantung isi master)
       filter: f => { const p = f.properties||{}; return LOK==="ALL" || (p.lokasi||(p.jenis==="ROM"?"ROM":"PIT")) === LOK; },
       style: f => {
-        const p = f.properties, isB = p.jenis==="BLOK";
-        const v = isB ? (sBlok[p.id]||{}).a || 0 : (stat[p.id]||{}).a || 0;
+        const p = f.properties, isB = p.jenis==="BLOK" || p.jenis==="SLOT";
+        const v = p.jenis==="SLOT" ? (sSlot[p.id]||{}).a || 0 : isB ? (sBlok[p.id]||{}).a || 0 : (stat[p.id]||{}).a || 0;
         return { color: isB ? "#15171B" : "#FFB000", weight: isB ? 1 : 2.5, fillColor: rampOf(v, isB ? maxB : max), fillOpacity: v ? .8 : .35 };
       },
       onEachFeature: (f, lyr) => {
         const p = f.properties;
-        if(p.jenis==="BLOK"){
-          drawn.add(p.area);                       // area ini sudah terwakili poligon blok
-          const s = sBlok[p.id] || { a:0, ids:new Set() };
-          lyr.bindPopup(`<b>Blok ${esc(p.id)}</b><br>${esc(areaName(p.area))}<br>${fmt(s.a)} artco · ${fmt(s.a*kg()/1000)} ton<br>${s.ids.size} laporan`);
+        if(p.jenis==="BLOK" || p.jenis==="SLOT"){
+          drawn.add(p.area);                       // area ini sudah terwakili poligon blok/slot
+          const s = (p.jenis==="SLOT" ? sSlot : sBlok)[p.id] || { a:0, ids:new Set() };
+          lyr.bindPopup(`<b>${p.jenis==="SLOT" ? "" : "Blok "}${esc(p.nama||p.id)}</b><br>${esc(areaName(p.area))}<br>${fmt(s.a)} artco · ${fmt(s.a*kg()/1000)} ton<br>${s.ids.size} laporan`);
           lyr.bindTooltip(`${p.id}: ${fmt(s.a)}`, { sticky:true });
         } else {
           drawn.add(String(p.id));
@@ -252,11 +266,12 @@ async function paintMap(){
   const extra = ((g && g.features) || []).filter(f => f.properties.jenis==="ROM" && (LOK==="ALL"||LOK==="ROM") && !areaIds.has(f.properties.id))
     .map(f => ({ id:f.properties.id, nama:f.properties.nama, lokasi:"ROM", lat:"", lng:"" }));
   const rows = areas.concat(extra).map(a => ({ a, s: stat[a.id] || { a:0, n:0 } })).sort((x,y)=>y.s.a-x.s.a);
-  const topB = Object.entries(sBlok).sort((a,b)=>b[1].a-a[1].a).slice(0,10);
+  const topB = Object.entries(sBlok).concat(Object.entries(sSlot)).sort((a,b)=>b[1].a-a[1].a).slice(0,10);
+  mapFeatures = g.features;
   $("#maplist").innerHTML = `<h3>Peringkat area</h3>` + (rows.length ? rows.map(({a,s}) => `
     <div class="row" data-area="${esc(a.id)}"><div style="flex:1;min-width:0"><div>${esc(a.nama)} <span class="nocoord">${a.lokasi}${(a.lat&&a.lng)||drawn.has(a.id)?"":" · belum ada koordinat"}</span></div>
       <div class="bar" style="width:${Math.round(s.a/max*100)}%"></div></div><b>${fmt(s.a)}</b></div>`).join("") : `<div class="empty-state">Belum ada area. Tambahkan di Setelan Database.</div>`)
-    + (topB.length ? `<h3 style="margin-top:14px">Blok teratas</h3>` + topB.map(([id,s]) => `
+    + (topB.length ? `<h3 style="margin-top:14px">Blok / slot teratas</h3>` + topB.map(([id,s]) => `
     <div class="row" data-blok="${esc(id)}"><div style="flex:1;min-width:0"><div>${esc(id)}</div><div class="bar" style="width:${Math.round(s.a/maxB*100)}%"></div></div><b>${fmt(s.a)}</b></div>`).join("") : "");
 }
 function popup(id, s){
@@ -265,7 +280,7 @@ function popup(id, s){
 }
 $("#maplist").addEventListener("click", e => {
   const bl = e.target.closest("[data-blok]");
-  if(bl && map && geo){ const f = (geo.features||[]).find(f => f.properties.id === bl.dataset.blok); if(f){ map.fitBounds(L.geoJSON(f).getBounds(), { maxZoom:17 }); } return; }
+  if(bl && map){ const f = mapFeatures.find(f => f.properties.id === bl.dataset.blok); if(f){ map.fitBounds(L.geoJSON(f).getBounds(), { maxZoom:17 }); } return; }
   const r = e.target.closest("[data-area]"); if(!r || !map) return;
   const gf = geo && (geo.features||[]).find(f => f.properties.id === r.dataset.area);
   if(gf){ map.fitBounds(L.geoJSON(gf).getBounds(), { maxZoom:17 }); return; }
@@ -404,7 +419,8 @@ $("#modal").onclick = e => { if(e.target.id==="modal") $("#modal").hidden = true
 const EDIT = {
   areas: [["id","ID"],["nama","Nama area"],["lokasi","Lokasi"],["lat","Lat"],["lng","Lng"]],
   seams: [["id","ID"],["nama","Nama seam"]],
-  bloks: [["id","ID"],["nama","Nama blok"],["area","Area"]]
+  bloks: [["id","ID"],["nama","Nama blok"],["area","Area"]],
+  slots: [["id","ID"],["nama","Nama slot"],["area","Area"]]
 };
 let draft = null;
 function paintSettings(){
@@ -415,6 +431,7 @@ function paintSettings(){
   $("#p-kg").value = draft.params.kgArtco; $("#p-pit").value = draft.params.planPIT; $("#p-port").value = draft.params.planPORT; $("#p-rom").value = draft.params.planROM;
   $("#demotools").hidden = !HPK.isDemo();
   Object.keys(EDIT).forEach(paintEditor);
+  $("#slot-area").innerHTML = draft.areas.map(a => `<option value="${esc(a.id)}"${a.lokasi==="PORT"?" selected":""}>${esc(a.nama)}</option>`).join("");
 }
 function paintEditor(kind){
   const cols = EDIT[kind];
@@ -432,12 +449,39 @@ $("#t-setelan").addEventListener("input", e => {
 });
 $("#t-setelan").addEventListener("click", e => {
   const add = e.target.closest("[data-add]");
-  if(add){ const k = add.dataset.add; draft[k].push(k==="areas" ? {id:"",nama:"",lokasi:"PIT",lat:"",lng:""} : k==="bloks" ? {id:"",nama:"",area:""} : {id:"",nama:""}); paintEditor(k); return; }
+  if(add){ const k = add.dataset.add; draft[k].push(k==="areas" ? {id:"",nama:"",lokasi:"PIT",lat:"",lng:""} : (k==="bloks"||k==="slots") ? {id:"",nama:"",area:""} : {id:"",nama:""}); paintEditor(k); return; }
   const del = e.target.closest("[data-delk]");
   if(del){ const k = del.dataset.delk, i = +del.dataset.i;
     if(draft[k][i].id && !confirm(`Hapus "${draft[k][i].nama||draft[k][i].id}"? Laporan lama tetap ada, tapi namanya tampil sebagai ID.`)) return;
     draft[k].splice(i,1); paintEditor(k); }
 });
+/* Impor SHP slot (.zip berisi .shp .dbf .prj .shx) -> mengganti slot pada area terpilih */
+$("#slot-imp").onclick = () => $("#slot-file").click();
+$("#slot-file").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if(!f) return;
+  if(!window.shp) return toast("Butuh koneksi internet untuk membaca SHP", true);
+  const area = $("#slot-area").value; if(!area) return toast("Pilih area slot dulu", true);
+  try{
+    let gj = await shp(await f.arrayBuffer());
+    if(Array.isArray(gj)) gj = gj[0];
+    const feats = (gj.features||[]).filter(x => x.geometry && /Polygon/.test(x.geometry.type));
+    if(!feats.length) return toast("Tidak ada poligon di file itu", true);
+    const nameOf = p => { const k = Object.keys(p||{}).find(k => /^(name|nama|slot|keterangan|ket)$/i.test(k)); return String(k ? p[k] : "").trim(); };
+    const neu = feats.map((x,i) => {
+      const nm = (nameOf(x.properties) || ("Slot " + (i+1))).replace(/^Slot\s*(\d+)/i, "Slot $1");
+      const geom = x.geometry.type === "MultiPolygon" ? { type:"Polygon", coordinates:x.geometry.coordinates[0] } : x.geometry;
+      const r7 = c => Array.isArray(c[0]) ? c.map(r7) : [ +c[0].toFixed(7), +c[1].toFixed(7) ];
+      return { id:nm, nama:nm, area, geom:{ type:"Polygon", coordinates:r7(geom.coordinates) } };
+    });
+    const ids = neu.map(x=>x.id), dup = ids.find((x,i)=>ids.indexOf(x)!==i);
+    if(dup) return toast(`Nama slot "${dup}" dobel di file`, true);
+    if(!confirm(`Ganti ${draft.slots.filter(x=>x.area===area).length} slot lama di ${areaName(area)} dengan ${neu.length} slot dari file?\n${ids.join(", ")}`)) return;
+    draft.slots = draft.slots.filter(x => x.area !== area && !ids.includes(x.id)).concat(neu);
+    paintEditor("slots");
+    toast(`${neu.length} slot dimuat — tekan "Simpan database master" untuk menyimpan`);
+  }catch(err){ toast("Gagal membaca SHP: " + err.message, true); }
+};
+
 $("#m-save").onclick = async () => {
   draft.params = { kgArtco: num($("#p-kg").value)||60, planPIT: num($("#p-pit").value), planPORT: num($("#p-port").value), planROM: num($("#p-rom").value) };
   for(const k of Object.keys(EDIT)){
