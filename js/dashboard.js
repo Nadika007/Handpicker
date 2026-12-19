@@ -216,8 +216,8 @@ async function paintMap(){
   const g = await loadGeo();
   if(g && g.features){
     L0.geoJSON(g, {
-      // poligon selalu digambar sesuai jenisnya (tidak bergantung isi master): BLOK = PIT, ROM = ROM
-      filter: f => { const p = f.properties||{}; return LOK==="ALL" || (p.jenis==="BLOK" && LOK==="PIT") || (p.jenis==="ROM" && LOK==="ROM"); },
+      // poligon selalu digambar sesuai lokasinya di peta.geojson (tidak bergantung isi master)
+      filter: f => { const p = f.properties||{}; return LOK==="ALL" || (p.lokasi||(p.jenis==="ROM"?"ROM":"PIT")) === LOK; },
       style: f => {
         const p = f.properties, isB = p.jenis==="BLOK";
         const v = isB ? (sBlok[p.id]||{}).a || 0 : (stat[p.id]||{}).a || 0;

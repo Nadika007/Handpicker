@@ -1,6 +1,6 @@
 /* Service worker: aplikasi lapangan tetap terbuka walau tanpa sinyal.
    Naikkan VERSI setiap kali file aplikasi diubah supaya HP mengambil versi baru. */
-const VERSI = "hpk-v5";
+const VERSI = "hpk-v6";
 const FILES = ["./","index.html","css/app.css","js/config.js","js/api.js","js/app.js","manifest.webmanifest","icon.svg","icon-192.png","icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(VERSI).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

@@ -1,5 +1,5 @@
 -- =====================================================================
--- UPDATE 02 — lokasi ROM, ROM Stock 1-4, dan daftar blok per area (dari blok.shp)
+-- UPDATE 02 — lokasi ROM dan daftar blok per area (dari blok.shp). Lanjutkan dengan update_03_rom_abc.sql
 -- Jalankan sekali di SQL Editor (proyek yang sudah memakai schema.sql versi awal).
 -- Aman dijalankan ulang.
 -- =====================================================================
@@ -13,13 +13,7 @@ alter table m_area  add constraint m_area_lokasi_check check (lokasi in ('PIT','
 -- 2. blok terikat ke area (supaya pilihan blok menyesuaikan area)
 alter table m_blok add column if not exists area text default '';
 
--- 3. area ROM + koordinat titik area pit
-insert into m_area (id, nama, lokasi, lat, lng) values
-  ('ROM-1','ROM Stock 1','ROM','-1.054898','114.955544'),
-  ('ROM-2','ROM Stock 2','ROM','-1.055198','114.934393'),
-  ('ROM-3','ROM Stock 3','ROM','-1.058104','114.943768'),
-  ('ROM-4','ROM Stock 4','ROM','-1.060087','114.959581')
-on conflict (id) do nothing;
+-- 3. koordinat titik area pit (area ROM A/B/C ada di update_03_rom_abc.sql)
 update m_area set lat='-0.99542', lng='115.0507'  where id='PIT-HRP' and coalesce(lat,'')='';
 update m_area set lat='-1.00828', lng='115.05258' where id='PIT-AFU' and coalesce(lat,'')='';
 

@@ -147,14 +147,14 @@ const HPK = (() => {
       { id:"PIT-HRP", nama:"Pit Harapan",      lokasi:"PIT",  lat:"", lng:"" },
       { id:"PIT-AFU", nama:"Pit Alfa Utara",   lokasi:"PIT",  lat:"", lng:"" },
       { id:"PORT-BS", nama:"Port Bima Sakti",  lokasi:"PORT", lat:"", lng:"" },
-      { id:"ROM-1", nama:"ROM Stock 1", lokasi:"ROM", lat:"-1.054898", lng:"114.955544" },
-      { id:"ROM-2", nama:"ROM Stock 2", lokasi:"ROM", lat:"-1.055198", lng:"114.934393" },
-      { id:"ROM-3", nama:"ROM Stock 3", lokasi:"ROM", lat:"-1.058104", lng:"114.943768" },
-      { id:"ROM-4", nama:"ROM Stock 4", lokasi:"ROM", lat:"-1.060087", lng:"114.959581" }
+      { id:"ROM-A", nama:"ROM A", lokasi:"ROM", lat:"-1.008602", lng:"115.05558" },
+      { id:"ROM-B", nama:"ROM B", lokasi:"ROM", lat:"-1.006898", lng:"115.054983" },
+      { id:"ROM-C", nama:"ROM C", lokasi:"ROM", lat:"-1.000642", lng:"115.052636" }
     ],
     seams: [ { id:"25", nama:"25" }, { id:"26", nama:"26" }, { id:"30", nama:"30" } ],
     bloks: [ { id:"HRP_B76", nama:"HRP_B76", area:"PIT-HRP" }, { id:"HRP_B77", nama:"HRP_B77", area:"PIT-HRP" },
-             { id:"AU_BL_001", nama:"AU_BL_001", area:"PIT-AFU" }, { id:"AU_BL_002", nama:"AU_BL_002", area:"PIT-AFU" } ],
+             { id:"AU_BL_001", nama:"AU_BL_001", area:"PIT-AFU" }, { id:"AU_BL_002", nama:"AU_BL_002", area:"PIT-AFU" },
+             { id:"A1", nama:"A1", area:"ROM-A" }, { id:"A2", nama:"A2", area:"ROM-A" }, { id:"A3", nama:"A3", area:"ROM-A" }, { id:"B1", nama:"B1", area:"ROM-B" }, { id:"B2", nama:"B2", area:"ROM-B" }, { id:"B3", nama:"B3", area:"ROM-B" }, { id:"B4", nama:"B4", area:"ROM-B" }, { id:"B5", nama:"B5", area:"ROM-B" }, { id:"C1", nama:"C1", area:"ROM-C" } ],
     params: { kgArtco: 60, planPIT: 0, planPORT: 0, planROM: 0 }
   };
   function localMasters(){
