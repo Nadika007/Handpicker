@@ -10,8 +10,8 @@
    (disimpan di browser, menimpa nilai default di bawah).
    ================================================================ */
 window.HPK_CONFIG = {
-  API_URL: "",
-  KEY: "",
+  API_URL: "https://gvydmwkcqsmdifqilfig.supabase.co",
+  KEY: "sb_publishable_mVKTaumzKRBJwDXBUANGXw__OGNZNRa",
   APP_NAME: "HANDPICKER",
   // Titik tengah peta kalau belum ada koordinat area (sekitar Muara Teweh)
   MAP_CENTER: [-0.95, 114.89],

@@ -33,7 +33,11 @@ const HPK = (() => {
     if(auth) await ensureFresh();
     const s = auth ? session() : null;
     if(auth && !s) throw new Error("Login QC dulu di Setelan");
-    const h = { apikey:key, Authorization:"Bearer " + (s ? s.access_token : key), ...headers };
+    const h = { apikey:key, ...headers };
+    // Kunci format baru (sb_publishable_...) bukan JWT: hanya boleh di header apikey.
+    // Header Authorization hanya diisi token login QC, atau kunci lama (eyJ...) yang memang JWT.
+    if(s) h.Authorization = "Bearer " + s.access_token;
+    else if(key.startsWith("eyJ")) h.Authorization = "Bearer " + key;
     if(body !== undefined && !raw){ h["Content-Type"] = "application/json"; body = JSON.stringify(body); }
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), timeoutMs);
     try{
