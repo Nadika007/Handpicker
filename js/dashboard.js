@@ -436,7 +436,8 @@ $("#mbody").addEventListener("click", async e => {
   }
 });
 
-const JAM_KERJA = [{ id:"06-12", nama:"06-12" }, { id:"13-18", nama:"13-18" }];
+const JAM_SHIFT = { 1:["06-12","13-18"], 2:["18-24","01-06"] };
+const jamKerja = sh => (JAM_SHIFT[sh] || JAM_SHIFT[1]).map(j => ({ id:j, nama:j }));
 let EDR = null;   // salinan laporan yang sedang diedit
 function editForm(r){
   if(!r) return;
@@ -467,6 +468,7 @@ function editForm(r){
     $("#ed-area").innerHTML = opt(MASTERS.areas.filter(a => a.lokasi===EDR.lokasi), EDR.area, "Pilih area"); };
   paintArea();
   $("#ed-lok").onchange = () => { EDR.area = ""; paintArea(); paintEditRows(); };
+  $("#ed-shift").onchange = () => { paintEditRows(); };
   $("#ed-area").onchange = () => { EDR.area = $("#ed-area").value; paintEditRows(); };
   paintEditRows._opt = opt;
   paintEditRows();
@@ -476,7 +478,7 @@ function paintEditRows(){
   const bl = MASTERS.bloks.filter(b => !b.area || b.area === EDR.area), sl = (MASTERS.slots||[]).filter(x => !x.area || x.area === EDR.area);
   $("#ed-rows").innerHTML = `<tr><th>JAM KERJA</th><th>ARTCO</th><th>SEAM</th><th>BLOK</th><th>SLOT</th><th>KETERANGAN</th><th></th></tr>` +
     EDR.rows.map((x,i) => `<tr>
-      <td><select data-ek="jam" data-i="${i}">${opt(JAM_KERJA, x.jam)}</select></td>
+      <td><select data-ek="jam" data-i="${i}">${opt(jamKerja(+$("#ed-shift").value), x.jam)}</select></td>
       <td><input type="number" min="0" data-ek="artco" data-i="${i}" value="${esc(x.artco||0)}" style="min-width:60px"></td>
       <td><select data-ek="seam" data-i="${i}">${opt(MASTERS.seams, x.seam)}</select></td>
       <td><select data-ek="blok" data-i="${i}">${opt(bl, x.blok)}</select></td>
@@ -635,7 +637,7 @@ $("#demo-gen").onclick = () => {
     for(const sh of [1,2]) m.areas.forEach(a => {
       if(rnd() < .25) return;
       const bl = m.bloks.filter(b => b.area === a.id);
-      const rows = m.seams.filter(()=>rnd()<.6).map(s => ({ jam:rnd()<.5?"06-12":"13-18", artco: Math.round(3+rnd()*14), seam:s.id, blok: bl.length ? bl[Math.floor(rnd()*bl.length)].id : "", slot:"", ket:rnd()<.3?"stock":"" }));
+      const rows = m.seams.filter(()=>rnd()<.6).map(s => ({ jam:(sh===1?["06-12","13-18"]:["18-24","01-06"])[rnd()<.5?0:1], artco: Math.round(3+rnd()*14), seam:s.id, blok: bl.length ? bl[Math.floor(rnd()*bl.length)].id : "", slot:"", ket:rnd()<.3?"stock":"" }));
       if(!rows.length) return;
       const tot = rows.reduce((s,r)=>s+r.artco,0);
       out.push({ id:"demo-"+isoLocal(d)+"-"+sh+"-"+a.id, tanggal:isoLocal(d), shift:sh, jam:sh===1?"06.00-18.00 WIB":"18.00-06.00 WIB",

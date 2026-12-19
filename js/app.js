@@ -36,7 +36,9 @@ function blankForm(keepHeader){
 function newRow(prev){
   return { jam:"", artco:0, seam: (prev&&prev.seam) || (MASTERS.seams[0]&&MASTERS.seams[0].id) || "", blok:(prev&&prev.blok)||"", slot:(prev&&prev.slot)||"", ket:"" };
 }
-const JAM_KERJA = [{ id:"06-12", nama:"06-12" }, { id:"13-18", nama:"13-18" }];
+// pilihan jam kerja per baris, mengikuti shift (1 = siang, 2 = malam)
+const JAM_SHIFT = { 1:["06-12","13-18"], 2:["18-24","01-06"] };
+const jamKerja = sh => (JAM_SHIFT[sh] || JAM_SHIFT[1]).map(j => ({ id:j, nama:j }));
 const totalArtco = f => f.rows.reduce((s,r)=>s+num(r.artco),0);
 const totalKg = f => totalArtco(f) * kgArtco();
 const isSaved = () => ENTRIES.some(e => e.id === form.id);
@@ -101,7 +103,7 @@ function paintRows(){
             ? `<select data-k="slot" data-i="${i}">${optList(slotsOfArea(), r.slot, "-")}</select>`
             : `<input data-k="slot" data-i="${i}" value="${esc(r.slot)}" placeholder="mis. 7">`}</div>
         </div>
-        <div class="fld"><label>Jam kerja</label><select data-k="jam" data-i="${i}">${optList(JAM_KERJA, r.jam, "Pilih jam")}</select></div>
+        <div class="fld"><label>Jam kerja</label><select data-k="jam" data-i="${i}">${optList(jamKerja(form.shift), r.jam, "Pilih jam")}</select></div>
         <div class="fld"><label>Keterangan</label><input data-k="ket" data-i="${i}" value="${esc(r.ket)}" placeholder="stock / ROM / dsb"></div>
       </div>`;
     box.appendChild(el);
@@ -159,7 +161,10 @@ const JAM_DEF = { 1:"06.00-18.00 WIB", 2:"18.00-06.00 WIB" };
 bindSeg("#f-shift", v => {
   if(+v!==form.shift) forkIfIdentityChanged();
   if(form.jam === JAM_DEF[form.shift] || !form.jam) form.jam = JAM_DEF[+v];   // ikut ganti kalau masih default
-  form.shift = +v; paintHeader(); drawCard();
+  form.shift = +v;
+  const ok = JAM_SHIFT[form.shift] || [];
+  form.rows.forEach(r => { if(r.jam && !ok.includes(r.jam)) r.jam = ""; });   // jam shift lain dikosongkan
+  paintHeader(); paintRows(); drawCard();
 });
 bindSeg("#f-cuaca", v => { form.cuaca = v; drawCard(); });
 bindSeg("#f-lokasi", v => { if(v!==form.lokasi) forkIfIdentityChanged(); form.lokasi = v; form.area=""; paintHeader(); drawCard(); });
