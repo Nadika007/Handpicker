@@ -370,12 +370,12 @@ $("#m-csv").onclick = () => {
 /* ---------------- laporan ---------------- */
 function paintReports(){
   const q = $("#l-cari").value.toLowerCase().trim();
-  const list = VIEW.filter(e => !q || [areaName(e.area,e.areaNama), e.pelapor, e.regu, e.catatan, e.jetty, e.tanggal].join(" ").toLowerCase().includes(q))
+  const list = VIEW.filter(e => !q || [areaName(e.area,e.areaNama), e.pelapor, e.regu, e.material, e.catatan, e.jetty, e.tanggal].join(" ").toLowerCase().includes(q))
     .sort((a,b) => (b.tanggal+b.shift).localeCompare(a.tanggal+a.shift));
-  $("#l-tabel").innerHTML = `<thead><tr><th>TANGGAL</th><th>SHIFT</th><th>LOKASI</th><th>AREA</th><th>ARTCO</th><th>KG</th><th>TIM</th><th>PELAPOR</th><th>FOTO</th><th>CATATAN</th></tr></thead><tbody>` +
+  $("#l-tabel").innerHTML = `<thead><tr><th>TANGGAL</th><th>SHIFT</th><th>LOKASI</th><th>AREA</th><th>ARTCO</th><th>KG</th><th>TIM</th><th>PELAPOR</th><th>FOTO</th><th>MATERIAL</th></tr></thead><tbody>` +
     (list.length ? list.map(e => `<tr class="click" data-id="${esc(e.id)}"><td>${esc(e.tanggal)}</td><td>${esc(e.shift)}</td><td>${esc(e.lokasi)}</td><td>${esc(areaName(e.area,e.areaNama))}${e.jetty?" · "+esc(e.jetty):""}</td>
       <td class="r"><b>${fmt(e.totalArtco)}</b></td><td class="r">${fmt(num(e.totalArtco)*num(e.kgArtco||kg()))}</td><td class="r">${esc(e.tim)}</td><td>${esc(e.pelapor||"—")}</td>
-      <td>${(e.fotoUrl||e.foto)?"📷":""}</td><td style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${esc(e.catatan||"")}</td></tr>`).join("")
+      <td>${(e.fotoUrl||e.foto)?"📷":""}</td><td style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${esc(e.material||e.catatan||"")}</td></tr>`).join("")
     : `<tr><td colspan="10"><div class="empty-state">Tidak ada laporan.</div></td></tr>`) + "</tbody>";
 }
 $("#l-cari").oninput = paintReports;
@@ -388,7 +388,7 @@ function paintGallery(){
       <img loading="lazy" src="${esc(fotoSrc(e))}" alt="Foto ${esc(areaName(e.area,e.areaNama))} ${esc(e.tanggal)}">
       <figcaption><b>${esc(e.tanggal.slice(8))}/${esc(e.tanggal.slice(5,7))} · SH ${esc(e.shift)} · ${esc(e.lokasi)}</b>
         <span>${esc(areaName(e.area,e.areaNama))} · ${fmt(e.totalArtco)} artco</span>
-        ${e.catatan ? `<span class="c">${esc(e.catatan)}</span>` : ""}</figcaption>
+        ${(e.material||e.catatan) ? `<span class="c">${esc(e.material||e.catatan)}</span>` : ""}</figcaption>
     </figure>`).join("") : `<div class="empty-state">Belum ada foto pada periode ini.</div>`;
 }
 $("#gallery").addEventListener("click", e => { const f = e.target.closest("[data-id]"); if(f) openDetail(f.dataset.id); });
@@ -436,6 +436,7 @@ $("#mbody").addEventListener("click", async e => {
   }
 });
 
+const JAM_KERJA = [{ id:"06-12", nama:"06-12" }, { id:"13-18", nama:"13-18" }];
 let EDR = null;   // salinan laporan yang sedang diedit
 function editForm(r){
   if(!r) return;
@@ -452,10 +453,9 @@ function editForm(r){
       <div class="fld"><label>Cuaca</label><select id="ed-cuaca">${["CERAH","MENDUNG","HUJAN"].map(c=>`<option${r.cuaca===c?" selected":""}>${c}</option>`).join("")}</select></div>
       <div class="fld"><label>Jetty</label><input id="ed-jetty" value="${esc(r.jetty||"")}"></div>
       <div class="fld"><label>Jumlah tim</label><input type="number" id="ed-tim" value="${esc(r.tim||0)}"></div>
-      <div class="fld"><label>Material</label><input id="ed-mat" value="${esc(r.material||"")}"></div>
-      <div class="fld"><label>Plan parting (artco)</label><input type="number" id="ed-plan" value="${esc(r.planParting||0)}"></div>
     </div>
-    <div class="fld"><label>Catatan</label><textarea id="ed-cat">${esc(r.catatan||"")}</textarea></div>
+    <div class="fld"><label>Material</label><textarea id="ed-mat" rows="2">${esc(r.material||"")}</textarea></div>
+    ${r.catatan ? `<div class="fld"><label>Catatan (laporan lama)</label><textarea id="ed-cat">${esc(r.catatan)}</textarea></div>` : ""}
     <label>Detail angkutan</label>
     <div class="scroll" style="max-height:none"><table class="tbl edit" id="ed-rows"></table></div>
     <button class="btn ghost sm" type="button" data-act="addrow" style="width:auto;margin-top:8px">+ Baris</button>
@@ -476,7 +476,7 @@ function paintEditRows(){
   const bl = MASTERS.bloks.filter(b => !b.area || b.area === EDR.area), sl = (MASTERS.slots||[]).filter(x => !x.area || x.area === EDR.area);
   $("#ed-rows").innerHTML = `<tr><th>JAM KERJA</th><th>ARTCO</th><th>SEAM</th><th>BLOK</th><th>SLOT</th><th>KETERANGAN</th><th></th></tr>` +
     EDR.rows.map((x,i) => `<tr>
-      <td><input data-ek="jam" data-i="${i}" value="${esc(x.jam||"")}"></td>
+      <td><select data-ek="jam" data-i="${i}">${opt(JAM_KERJA, x.jam)}</select></td>
       <td><input type="number" min="0" data-ek="artco" data-i="${i}" value="${esc(x.artco||0)}" style="min-width:60px"></td>
       <td><select data-ek="seam" data-i="${i}">${opt(MASTERS.seams, x.seam)}</select></td>
       <td><select data-ek="blok" data-i="${i}">${opt(bl, x.blok)}</select></td>
@@ -491,7 +491,7 @@ $("#mbody").addEventListener("input", e => {
 async function saveEdit(){
   const v = id => $("#"+id).value;
   Object.assign(EDR, { tanggal:v("ed-tgl"), shift:+v("ed-shift"), lokasi:v("ed-lok"), area:v("ed-area"), jam:v("ed-jam"), cuaca:v("ed-cuaca"),
-    jetty:v("ed-jetty"), tim:num(v("ed-tim")), material:v("ed-mat"), planParting:num(v("ed-plan")), catatan:v("ed-cat") });
+    jetty:v("ed-jetty"), tim:num(v("ed-tim")), material:v("ed-mat"), catatan: $("#ed-cat") ? v("ed-cat") : (EDR.catatan||"") });
   if(!EDR.tanggal) return toast("Tanggal kosong", true);
   if(!EDR.area) return toast("Pilih area", true);
   const bad = EDR.rows.findIndex(r => num(r.artco)>0 && !r.seam);
@@ -635,7 +635,7 @@ $("#demo-gen").onclick = () => {
     for(const sh of [1,2]) m.areas.forEach(a => {
       if(rnd() < .25) return;
       const bl = m.bloks.filter(b => b.area === a.id);
-      const rows = m.seams.filter(()=>rnd()<.6).map(s => ({ jam:sh===1?"07-12":"19-24", artco: Math.round(3+rnd()*14), seam:s.id, blok: bl.length ? bl[Math.floor(rnd()*bl.length)].id : "", slot:"", ket:rnd()<.3?"stock":"" }));
+      const rows = m.seams.filter(()=>rnd()<.6).map(s => ({ jam:rnd()<.5?"06-12":"13-18", artco: Math.round(3+rnd()*14), seam:s.id, blok: bl.length ? bl[Math.floor(rnd()*bl.length)].id : "", slot:"", ket:rnd()<.3?"stock":"" }));
       if(!rows.length) return;
       const tot = rows.reduce((s,r)=>s+r.artco,0);
       out.push({ id:"demo-"+isoLocal(d)+"-"+sh+"-"+a.id, tanggal:isoLocal(d), shift:sh, jam:sh===1?"06.00-18.00 WIB":"18.00-06.00 WIB",

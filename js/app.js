@@ -25,10 +25,10 @@ function toast(msg, err){
 function blankForm(keepHeader){
   const base = {
     id:uid(), tanggal:isoLocal(new Date()), shift:1, jam:"06.00-18.00 WIB", cuaca:"CERAH",
-    lokasi:"PIT", area:"", jetty:"", planParting:0, tim:3, material:"Boulder/Clay", catatan:""
+    lokasi:"PIT", area:"", jetty:"", tim:3, material:""
   };
   if(keepHeader){
-    ["tanggal","shift","jam","cuaca","lokasi","area","jetty","tim","material","planParting"].forEach(k => base[k] = keepHeader[k]);
+    ["tanggal","shift","jam","cuaca","lokasi","area","jetty","tim"].forEach(k => base[k] = keepHeader[k]);
   }
   base.rows = [newRow()];
   return base;
@@ -36,6 +36,7 @@ function blankForm(keepHeader){
 function newRow(prev){
   return { jam:"", artco:0, seam: (prev&&prev.seam) || (MASTERS.seams[0]&&MASTERS.seams[0].id) || "", blok:(prev&&prev.blok)||"", slot:(prev&&prev.slot)||"", ket:"" };
 }
+const JAM_KERJA = [{ id:"06-12", nama:"06-12" }, { id:"13-18", nama:"13-18" }];
 const totalArtco = f => f.rows.reduce((s,r)=>s+num(r.artco),0);
 const totalKg = f => totalArtco(f) * kgArtco();
 const isSaved = () => ENTRIES.some(e => e.id === form.id);
@@ -70,10 +71,8 @@ function paintHeader(){
   $("#f-jam").value = form.jam;
   paintAreaSelect(); toggleJetty();
   $("#f-jetty").value = form.jetty || "";
-  $("#f-planparting").value = form.planParting || 0;
   $("#f-tim").value = form.tim;
-  $("#f-mat").value = form.material;
-  $("#f-cat").value = form.catatan;
+  $("#f-mat").value = form.material || "";
   setSeg("#f-shift", form.shift); setSeg("#f-cuaca", form.cuaca); setSeg("#f-lokasi", form.lokasi);
   $("#editinfo").textContent = isSaved() ? "MENGEDIT LAPORAN TERSIMPAN" : "";
 }
@@ -102,7 +101,7 @@ function paintRows(){
             ? `<select data-k="slot" data-i="${i}">${optList(slotsOfArea(), r.slot, "-")}</select>`
             : `<input data-k="slot" data-i="${i}" value="${esc(r.slot)}" placeholder="mis. 7">`}</div>
         </div>
-        <div class="fld"><label>Jam kerja</label><input data-k="jam" data-i="${i}" value="${esc(r.jam)}" placeholder="07-12"></div>
+        <div class="fld"><label>Jam kerja</label><select data-k="jam" data-i="${i}">${optList(JAM_KERJA, r.jam, "Pilih jam")}</select></div>
         <div class="fld"><label>Keterangan</label><input data-k="ket" data-i="${i}" value="${esc(r.ket)}" placeholder="stock / ROM / dsb"></div>
       </div>`;
     box.appendChild(el);
@@ -154,10 +153,8 @@ $("#f-area").onchange = e => {
   paintRows(); drawCard();
 };
 $("#f-jetty").oninput = e => { form.jetty = e.target.value; drawCard(); };
-$("#f-planparting").oninput = e => { form.planParting = num(e.target.value); drawCard(); };
 $("#f-tim").oninput = e => { form.tim = num(e.target.value); drawCard(); };
 $("#f-mat").oninput = e => { form.material = e.target.value; drawCard(); };
-$("#f-cat").oninput = e => { form.catatan = e.target.value; drawCard(); };
 const JAM_DEF = { 1:"06.00-18.00 WIB", 2:"18.00-06.00 WIB" };
 bindSeg("#f-shift", v => {
   if(+v!==form.shift) forkIfIdentityChanged();
@@ -212,13 +209,29 @@ function txt(g,s,x,y,w,h,o={}){
   while(g.measureText(str).width > w-12 && str.length>1) str=str.slice(0,-1);
   g.fillText(str, px, y+h/2+1);
 }
+function wrapText(text, maxW, size){
+  const g = (wrapText._c = wrapText._c || document.createElement("canvas").getContext("2d"));
+  g.font = size + 'px system-ui, "Segoe UI", Roboto, sans-serif';
+  const out = [];
+  String(text).split(/\n/).forEach(par => {
+    let cur = "";
+    par.split(/\s+/).filter(Boolean).forEach(w => {
+      const t = cur ? cur + " " + w : w;
+      if(g.measureText(t).width > maxW && cur){ out.push(cur); cur = w; } else cur = t;
+    });
+    out.push(cur);
+  });
+  return out.length ? out : [""];
+}
 function drawCard(){
   const cv = $("#kartu"), W = 600, M = 8, IW = W - M*2, S = 2;
   const rows = form.rows;
   const detH = Math.max(rows.length,1) * 30;
   const photoH = fotoData ? 190 : 46;
   const headerLines = 6 + (form.lokasi === "PORT" ? 1 : 0);
-  const H = 8 + 46 + headerLines*28 + 14 + 34 + 30 + detH + 30 + 14 + 5*28 + photoH + 18;
+  const matLines = wrapText(form.material || "", IW - 150 - 14, 13).slice(0, 4);
+  const matH = Math.max(28, matLines.length * 18 + 10);
+  const H = 8 + 46 + headerLines*28 + 14 + 34 + 30 + detH + 30 + 14 + 2*28 + matH + photoH + 18;
   cv.width = W*S; cv.height = H*S;
   const g = cv.getContext("2d"); g.setTransform(S,0,0,S,0,0);
   g.fillStyle = C.white; g.fillRect(0,0,W,H);
@@ -267,9 +280,10 @@ function drawCard(){
 
   line("Jumlah Tim", form.tim + " Orang");
   line("Jumlah Parting", totalKg(form).toLocaleString("id-ID") + " Kg");
-  line("Plan Parting", (form.planParting||0).toLocaleString("id-ID") + " Artco");
-  line("Material", form.material);
-  line("Catatan", form.catatan);
+  box(g, M, y, LW, matH, C.sky); txt(g, "Material", M, y, LW, matH, {bold:true});
+  box(g, M+LW, y, IW-LW, matH, C.white);
+  matLines.forEach((s, i) => txt(g, s, M+LW, y + 5 + i*18, IW-LW, 18, {}));
+  y += matH;
 
   box(g, M, y, LW, photoH, C.sky); txt(g, "Dokumentasi", M, y, LW, photoH, {bold:true});
   box(g, M+LW, y, IW-LW, photoH, C.white);
@@ -312,7 +326,7 @@ $("#share2").onclick = shareCard;
 /* ---------- simpan ---------- */
 function formSnapshot(f){
   return JSON.stringify({ tanggal:f.tanggal, shift:f.shift, jam:f.jam, cuaca:f.cuaca, lokasi:f.lokasi, area:f.area, jetty:f.jetty,
-    planParting:f.planParting, tim:f.tim, material:f.material, catatan:f.catatan, rows:f.rows });
+    tim:f.tim, material:f.material, rows:f.rows });
 }
 function validate(){
   if(!form.tanggal) return "Isi tanggal dulu";
