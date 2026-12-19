@@ -108,8 +108,14 @@ const HPK = (() => {
         return { ok:true, areas:a, seams:s, bloks:b, params, slots:sl };
       }
       case "upsert":
-        await req("/rest/v1/laporan?on_conflict=id", { method:"POST", body:[toRow(p.entry)], headers:{ Prefer:"resolution=merge-duplicates,return=minimal" } });
+        await req("/rest/v1/laporan?on_conflict=id", { method:"POST", auth:!!p.asQC, body:[toRow(p.entry)], headers:{ Prefer:"resolution=merge-duplicates,return=minimal" } });
         return { ok:true };
+      case "hapus": {           // hanya QC login (RLS: anon tidak punya izin delete)
+        const rows = await req("/rest/v1/laporan?id=eq." + encodeURIComponent(p.id), { method:"DELETE", auth:true, headers:{ Prefer:"return=representation" } });
+        if(!rows || !rows.length) throw new Error("Laporan tidak terhapus — jalankan supabase/update_05_qc_edit_hapus.sql");
+        try{ await req("/storage/v1/object/foto/" + encodeURIComponent(p.id) + ".jpg", { method:"DELETE", auth:true }); }catch(e){}   // foto boleh gagal
+        return { ok:true };
+      }
       case "foto": {
         const path = "foto/" + encodeURIComponent(p.id) + ".jpg";
         await req("/storage/v1/object/" + path, { method:"POST", raw:true, body:dataUrlToBlob(p.dataUrl), headers:{ "Content-Type":"image/jpeg", "x-upsert":"true", "cache-control":"3600" }, timeoutMs:90000 });

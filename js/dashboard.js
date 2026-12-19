@@ -406,8 +406,114 @@ function openDetail(id){
     <tr class="tot"><td>TOTAL</td><td>${fmt(r.totalArtco)}</td><td colspan="4">${fmt(num(r.totalArtco)*num(r.kgArtco||kg()))} kg</td></tr></table></div>
     ${r.catatan ? `<p class="note" style="margin-top:10px"><b>Catatan:</b> ${esc(r.catatan)}</p>` : ""}
     ${foto ? `<img src="${esc(foto)}" alt="Dokumentasi">` : ""}
-    ${r.fotoUrl ? `<p class="hint"><a href="${esc(r.fotoUrl)}" target="_blank" rel="noopener">Buka foto ukuran penuh ↗</a></p>` : ""}`;
+    ${r.fotoUrl ? `<p class="hint"><a href="${esc(r.fotoUrl)}" target="_blank" rel="noopener">Buka foto ukuran penuh ↗</a></p>` : ""}
+    <div class="btnrow" style="margin-top:14px">
+      <button class="btn primary sm" type="button" data-act="edit" data-id="${esc(r.id)}">Edit laporan</button>
+      <button class="btn danger sm" type="button" data-act="hapus" data-id="${esc(r.id)}">Hapus laporan</button>
+    </div>`;
   $("#modal").hidden = false;
+}
+
+/* ---------------- edit & hapus laporan (QC) ---------------- */
+const canEdit = () => HPK.isDemo() || !!HPK.session();
+$("#mbody").addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]"); if(!b) return;
+  const act = b.dataset.act, id = b.dataset.id;
+  if((act==="edit" || act==="hapus" || act==="simpan") && !canEdit())
+    return toast("Login QC dulu di tab Setelan Database", true);
+  if(act==="edit") return editForm(ALL.find(x => x.id === id));
+  if(act==="batal") return openDetail(id);
+  if(act==="addrow"){ EDR.rows.push({ jam:"", artco:0, seam:"", blok:"", slot:"", ket:"" }); return paintEditRows(); }
+  if(act==="delrow"){ EDR.rows.splice(+b.dataset.i, 1); return paintEditRows(); }
+  if(act==="simpan") return saveEdit();
+  if(act==="hapus"){
+    const r = ALL.find(x => x.id === id); if(!r) return;
+    if(!confirm(`Hapus laporan ${r.tanggal} shift ${r.shift} · ${areaName(r.area,r.areaNama)} (${fmt(r.totalArtco)} artco)?\nLaporan dan fotonya hilang permanen.`)) return;
+    try{
+      if(HPK.isDemo()) await demoWrite(id, null); else await HPK.call("hapus", { id });
+      $("#modal").hidden = true; toast("Laporan dihapus"); load();
+    }catch(err){ toast("Gagal menghapus: " + err.message, true); }
+  }
+});
+
+let EDR = null;   // salinan laporan yang sedang diedit
+function editForm(r){
+  if(!r) return;
+  EDR = JSON.parse(JSON.stringify(r)); EDR.rows = EDR.rows && EDR.rows.length ? EDR.rows : [{ jam:"", artco:0, seam:"", blok:"", slot:"", ket:"" }];
+  const opt = (list, v, blank) => `<option value="">${blank||"-"}</option>` + list.map(x => `<option value="${esc(x.id)}"${String(v)===x.id?" selected":""}>${esc(x.nama)}</option>`).join("")
+    + (v && !list.some(x=>x.id===String(v)) ? `<option value="${esc(v)}" selected>${esc(v)} (lama)</option>` : "");
+  $("#mbody").innerHTML = `<h3>Edit laporan</h3><div class="meta">ID ${esc(r.id)} · pelapor ${esc(r.pelapor||"—")}</div>
+    <div class="grid2">
+      <div class="fld"><label>Tanggal</label><input type="date" id="ed-tgl" value="${esc(r.tanggal)}"></div>
+      <div class="fld"><label>Shift</label><select id="ed-shift"><option${r.shift==1?" selected":""}>1</option><option${r.shift==2?" selected":""}>2</option></select></div>
+      <div class="fld"><label>Lokasi</label><select id="ed-lok">${HPK.LOKASI.map(l=>`<option${r.lokasi===l?" selected":""}>${l}</option>`).join("")}</select></div>
+      <div class="fld"><label>Area</label><select id="ed-area"></select></div>
+      <div class="fld"><label>Jam kerja shift</label><input id="ed-jam" value="${esc(r.jam||"")}"></div>
+      <div class="fld"><label>Cuaca</label><select id="ed-cuaca">${["CERAH","MENDUNG","HUJAN"].map(c=>`<option${r.cuaca===c?" selected":""}>${c}</option>`).join("")}</select></div>
+      <div class="fld"><label>Jetty</label><input id="ed-jetty" value="${esc(r.jetty||"")}"></div>
+      <div class="fld"><label>Jumlah tim</label><input type="number" id="ed-tim" value="${esc(r.tim||0)}"></div>
+      <div class="fld"><label>Material</label><input id="ed-mat" value="${esc(r.material||"")}"></div>
+      <div class="fld"><label>Plan parting (artco)</label><input type="number" id="ed-plan" value="${esc(r.planParting||0)}"></div>
+    </div>
+    <div class="fld"><label>Catatan</label><textarea id="ed-cat">${esc(r.catatan||"")}</textarea></div>
+    <label>Detail angkutan</label>
+    <div class="scroll" style="max-height:none"><table class="tbl edit" id="ed-rows"></table></div>
+    <button class="btn ghost sm" type="button" data-act="addrow" style="width:auto;margin-top:8px">+ Baris</button>
+    <div class="btnrow" style="margin-top:14px">
+      <button class="btn ghost sm" type="button" data-act="batal" data-id="${esc(r.id)}">Batal</button>
+      <button class="btn primary sm" type="button" data-act="simpan">Simpan perubahan</button>
+    </div>`;
+  const paintArea = () => { EDR.lokasi = $("#ed-lok").value;
+    $("#ed-area").innerHTML = opt(MASTERS.areas.filter(a => a.lokasi===EDR.lokasi), EDR.area, "Pilih area"); };
+  paintArea();
+  $("#ed-lok").onchange = () => { EDR.area = ""; paintArea(); paintEditRows(); };
+  $("#ed-area").onchange = () => { EDR.area = $("#ed-area").value; paintEditRows(); };
+  paintEditRows._opt = opt;
+  paintEditRows();
+}
+function paintEditRows(){
+  const opt = paintEditRows._opt;
+  const bl = MASTERS.bloks.filter(b => !b.area || b.area === EDR.area), sl = (MASTERS.slots||[]).filter(x => !x.area || x.area === EDR.area);
+  $("#ed-rows").innerHTML = `<tr><th>JAM KERJA</th><th>ARTCO</th><th>SEAM</th><th>BLOK</th><th>SLOT</th><th>KETERANGAN</th><th></th></tr>` +
+    EDR.rows.map((x,i) => `<tr>
+      <td><input data-ek="jam" data-i="${i}" value="${esc(x.jam||"")}"></td>
+      <td><input type="number" min="0" data-ek="artco" data-i="${i}" value="${esc(x.artco||0)}" style="min-width:60px"></td>
+      <td><select data-ek="seam" data-i="${i}">${opt(MASTERS.seams, x.seam)}</select></td>
+      <td><select data-ek="blok" data-i="${i}">${opt(bl, x.blok)}</select></td>
+      <td>${sl.length ? `<select data-ek="slot" data-i="${i}">${opt(sl, x.slot)}</select>` : `<input data-ek="slot" data-i="${i}" value="${esc(x.slot||"")}">`}</td>
+      <td><input data-ek="ket" data-i="${i}" value="${esc(x.ket||"")}"></td>
+      <td><button class="x" type="button" data-act="delrow" data-i="${i}" aria-label="Hapus baris">&times;</button></td></tr>`).join("");
+}
+$("#mbody").addEventListener("input", e => {
+  const t = e.target; if(!t.dataset.ek || !EDR) return;
+  EDR.rows[+t.dataset.i][t.dataset.ek] = t.dataset.ek==="artco" ? Math.max(0, num(t.value)) : t.value;
+});
+async function saveEdit(){
+  const v = id => $("#"+id).value;
+  Object.assign(EDR, { tanggal:v("ed-tgl"), shift:+v("ed-shift"), lokasi:v("ed-lok"), area:v("ed-area"), jam:v("ed-jam"), cuaca:v("ed-cuaca"),
+    jetty:v("ed-jetty"), tim:num(v("ed-tim")), material:v("ed-mat"), planParting:num(v("ed-plan")), catatan:v("ed-cat") });
+  if(!EDR.tanggal) return toast("Tanggal kosong", true);
+  if(!EDR.area) return toast("Pilih area", true);
+  const bad = EDR.rows.findIndex(r => num(r.artco)>0 && !r.seam);
+  if(bad>=0) return toast(`Baris ${bad+1}: pilih seam`, true);
+  EDR.rows = EDR.rows.filter(r => num(r.artco)>0 || r.seam || r.ket || r.jam || r.slot || r.blok);
+  const kgA = num(EDR.kgArtco) || kg();
+  EDR.areaNama = areaName(EDR.area); EDR.kgArtco = kgA;
+  EDR.totalArtco = EDR.rows.reduce((s,r)=>s+num(r.artco),0); EDR.totalKg = EDR.totalArtco * kgA;
+  EDR.diubah = new Date().toISOString();
+  try{
+    if(HPK.isDemo()) await demoWrite(EDR.id, EDR); else await HPK.call("upsert", { entry:EDR, asQC:true });
+    toast("Perubahan tersimpan"); const id = EDR.id; EDR = null;
+    await load(); openDetail(id);
+  }catch(err){ toast("Gagal menyimpan: " + err.message, true); }
+}
+// mode demo: tulis ke data contoh atau ke data aplikasi di browser ini
+async function demoWrite(id, rec){
+  let demo = []; try{ demo = JSON.parse(HPK.LS.get("hpk_demo_entries") || "[]"); }catch(e){}
+  const i = demo.findIndex(x => x.id === id);
+  if(i >= 0){ rec ? demo[i] = rec : demo.splice(i,1); HPK.LS.set("hpk_demo_entries", JSON.stringify(demo)); return; }
+  await Store.init(); const app = (await Store.get("entries")) || []; const j = app.findIndex(x => x.id === id);
+  if(j >= 0){ rec ? app[j] = { ...app[j], ...rec } : app.splice(j,1); await Store.set("entries", app); }
 }
 function driveImg(url){
   const m = /[-\w]{25,}/.exec(url||""); return m ? `https://drive.google.com/thumbnail?id=${m[0]}&sz=w1200` : url;
