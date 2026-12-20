@@ -360,7 +360,8 @@ $("#m-xlsx").onclick = () => {
 };
 $("#m-csv").onclick = () => {
   const rows = rawRows(); if(!rows.length) return toast("Tidak ada data", true);
-  const q = s => `"${String(s??"").replace(/"/g,'""')}"`;
+  // cegah formula injection saat CSV dibuka di Excel (=, +, -, @ di awal sel)
+  const q = s => { let v = String(s??""); if(/^[=+\-@\t\r]/.test(v)) v = "'" + v; return `"${v.replace(/"/g,'""')}"`; };
   const csv = [Object.keys(rows[0]).join(","), ...rows.map(r => Object.values(r).map(q).join(","))].join("\n");
   const u = URL.createObjectURL(new Blob(["\ufeff"+csv], {type:"text/csv"}));
   const a = document.createElement("a"); a.href=u; a.download=`handpicker_data_${$("#d-dari").value}_sd_${$("#d-sampai").value}.csv`; a.click();
@@ -375,13 +376,13 @@ function paintReports(){
   $("#l-tabel").innerHTML = `<thead><tr><th>TANGGAL</th><th>SHIFT</th><th>LOKASI</th><th>AREA</th><th>ARTCO</th><th>KG</th><th>TIM</th><th>PELAPOR</th><th>FOTO</th><th>MATERIAL</th></tr></thead><tbody>` +
     (list.length ? list.map(e => `<tr class="click" data-id="${esc(e.id)}"><td>${esc(e.tanggal)}</td><td>${esc(e.shift)}</td><td>${esc(e.lokasi)}</td><td>${esc(areaName(e.area,e.areaNama))}${e.jetty?" · "+esc(e.jetty):""}</td>
       <td class="r"><b>${fmt(e.totalArtco)}</b></td><td class="r">${fmt(num(e.totalArtco)*num(e.kgArtco||kg()))}</td><td class="r">${esc(e.tim)}</td><td>${esc(e.pelapor||"—")}</td>
-      <td>${(e.fotoUrl||e.foto)?"📷":""}</td><td style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${esc(e.material||e.catatan||"")}</td></tr>`).join("")
+      <td>${fotoSrc(e)?"📷":""}</td><td style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${esc(e.material||e.catatan||"")}</td></tr>`).join("")
     : `<tr><td colspan="10"><div class="empty-state">Tidak ada laporan.</div></td></tr>`) + "</tbody>";
 }
 $("#l-cari").oninput = paintReports;
-function fotoSrc(e, thumb){ return e.fotoUrl ? (/supabase\.co/.test(e.fotoUrl) ? e.fotoUrl : driveImg(e.fotoUrl)) : (e.foto || ""); }
+function fotoSrc(e){ const u = HPK.safeUrl(e.fotoUrl); return u ? (/supabase\.co/.test(u) ? u : driveImg(u)) : HPK.safeUrl(e.foto); }
 function paintGallery(){
-  const list = VIEW.filter(e => e.fotoUrl || e.foto).sort((a,b) => (b.tanggal+b.shift).localeCompare(a.tanggal+a.shift));
+  const list = VIEW.filter(e => fotoSrc(e)).sort((a,b) => (b.tanggal+b.shift).localeCompare(a.tanggal+a.shift));
   $("#g-info").textContent = `${list.length} foto dari ${VIEW.length} laporan`;
   $("#gallery").innerHTML = list.length ? list.map(e => `
     <figure class="gcard" data-id="${esc(e.id)}">
@@ -406,7 +407,7 @@ function openDetail(id){
     <tr class="tot"><td>TOTAL</td><td>${fmt(r.totalArtco)}</td><td colspan="4">${fmt(num(r.totalArtco)*num(r.kgArtco||kg()))} kg</td></tr></table></div>
     ${r.catatan ? `<p class="note" style="margin-top:10px"><b>Catatan:</b> ${esc(r.catatan)}</p>` : ""}
     ${foto ? `<img src="${esc(foto)}" alt="Dokumentasi">` : ""}
-    ${r.fotoUrl ? `<p class="hint"><a href="${esc(r.fotoUrl)}" target="_blank" rel="noopener">Buka foto ukuran penuh ↗</a></p>` : ""}
+    ${HPK.safeUrl(r.fotoUrl) ? `<p class="hint"><a href="${esc(HPK.safeUrl(r.fotoUrl))}" target="_blank" rel="noopener noreferrer">Buka foto ukuran penuh ↗</a></p>` : ""}
     <div class="btnrow" style="margin-top:14px">
       <button class="btn primary sm" type="button" data-act="edit" data-id="${esc(r.id)}">Edit laporan</button>
       <button class="btn danger sm" type="button" data-act="hapus" data-id="${esc(r.id)}">Hapus laporan</button>

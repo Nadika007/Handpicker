@@ -462,7 +462,7 @@ async function trySync(silent=true){
       try{
         const snap = e._snapshot, foto = e.foto;
         if(!e.synced){
-          await HPK.call("upsert", { entry: ringkas(e) });          // server memperbarui berdasarkan ID -> aman dikirim ulang
+          await HPK.call("upsert", { entry: ringkas(e), adaFoto: !!e.foto });   // ID sama dikirim ulang -> diabaikan server (anti dobel)
           const cur = ENTRIES.find(x=>x.id===e.id);
           if(cur && cur._snapshot === snap){ cur.synced = true; ok++; }
         }

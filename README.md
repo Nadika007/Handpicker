@@ -11,7 +11,7 @@ Tanpa alamat server, keduanya berjalan dalam **mode demo** (data hanya di browse
 
 ## 1. Siapkan Supabase
 
-1. Buka proyek Supabase → **SQL Editor** → New query → tempel isi `supabase/schema.sql` → **Run**, lalu ulangi dengan `supabase/update_02_blok_rom.sql` (lokasi ROM, 86 blok dari blok.shp) `supabase/update_03_rom_abc.sql` (ROM A/B/C beserta petaknya A1–A3, B1–B5, C1), dan `supabase/update_04_slot_port.sql` (tabel slot SO port Agustus 2026), dan `supabase/update_05_qc_edit_hapus.sql` (QC boleh menghapus laporan dari dashboard).
+1. Buka proyek Supabase → **SQL Editor** → New query → tempel isi `supabase/schema.sql` → **Run**, lalu ulangi dengan `supabase/update_02_blok_rom.sql` (lokasi ROM, 86 blok dari blok.shp) `supabase/update_03_rom_abc.sql` (ROM A/B/C beserta petaknya A1–A3, B1–B5, C1), dan `supabase/update_04_slot_port.sql` (tabel slot SO port Agustus 2026), `supabase/update_05_qc_edit_hapus.sql` (QC boleh menghapus laporan dari dashboard), dan `supabase/update_06_keamanan.sql` (HP hanya boleh menambah; ubah/hapus hanya QC; foto JPEG maks 3 MB).
    Ini membuat tabel `laporan`, `m_area`, `m_seam`, `m_blok`, `param`, view `v_detail` & `v_rekap`, bucket foto `foto`, dan aturan keamanan.
 2. **Authentication → Users → Add user**: buat akun email + password untuk QC (dipakai login di dashboard untuk mengubah master).
 3. **Project Settings → API**: salin *Project URL* dan *anon / publishable key*.

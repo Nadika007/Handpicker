@@ -91,6 +91,7 @@ const HPK = (() => {
     for(let k=0;k<bin.length;k++) arr[k] = bin.charCodeAt(k);
     return new Blob([arr], {type:mime});
   }
+  const fotoPublicUrl = id => base() + "/storage/v1/object/public/foto/" + encodeURIComponent(id) + ".jpg";
   const inList = ids => "(" + ids.map(x => '"' + String(x).replace(/"/g,'\\"') + '"').join(",") + ")";
 
   /* Antarmuka tunggal yang dipakai app & dashboard */
@@ -107,9 +108,16 @@ const HPK = (() => {
         const params = {}; (pr||[]).forEach(x => params[x.nama] = Number(x.nilai));
         return { ok:true, areas:a, seams:s, bloks:b, params, slots:sl };
       }
-      case "upsert":
-        await req("/rest/v1/laporan?on_conflict=id", { method:"POST", auth:!!p.asQC, body:[toRow(p.entry)], headers:{ Prefer:"resolution=merge-duplicates,return=minimal" } });
+      case "upsert": {
+        const row = toRow(p.entry);
+        // link foto ditentukan sejak awal (tanpa PATCH), foto diunggah sesudahnya
+        if(p.adaFoto && !row.foto_url) row.foto_url = fotoPublicUrl(p.entry.id);
+        // HP (anon) hanya MENAMBAH: kalau ID sudah ada di server, kiriman diabaikan (tidak menimpa).
+        // QC (login) memperbarui laporan yang ada.
+        await req("/rest/v1/laporan?on_conflict=id", { method:"POST", auth:!!p.asQC, body:[row],
+          headers:{ Prefer:(p.asQC ? "resolution=merge-duplicates" : "resolution=ignore-duplicates") + ",return=minimal" } });
         return { ok:true };
+      }
       case "hapus": {           // hanya QC login (RLS: anon tidak punya izin delete)
         const rows = await req("/rest/v1/laporan?id=eq." + encodeURIComponent(p.id), { method:"DELETE", auth:true, headers:{ Prefer:"return=representation" } });
         if(!rows || !rows.length) throw new Error("Laporan tidak terhapus — jalankan supabase/update_05_qc_edit_hapus.sql");
@@ -118,10 +126,11 @@ const HPK = (() => {
       }
       case "foto": {
         const path = "foto/" + encodeURIComponent(p.id) + ".jpg";
-        await req("/storage/v1/object/" + path, { method:"POST", raw:true, body:dataUrlToBlob(p.dataUrl), headers:{ "Content-Type":"image/jpeg", "x-upsert":"true", "cache-control":"3600" }, timeoutMs:90000 });
-        const url = base() + "/storage/v1/object/public/" + path + "?v=" + Date.now();
-        await req("/rest/v1/laporan?id=eq." + encodeURIComponent(p.id), { method:"PATCH", body:{ foto_url:url }, headers:{ Prefer:"return=minimal" } });
-        return { ok:true, url };
+        try{
+          // tanpa x-upsert: HP tidak bisa menimpa foto yang sudah ada
+          await req("/storage/v1/object/" + path, { method:"POST", raw:true, body:dataUrlToBlob(p.dataUrl), headers:{ "Content-Type":"image/jpeg", "cache-control":"3600" }, timeoutMs:90000 });
+        }catch(e){ if(!/exist|duplicate|409/i.test(e.message)) throw e; }   // sudah terunggah sebelumnya = berhasil
+        return { ok:true, url: fotoPublicUrl(p.id) };
       }
       case "data": {
         const q = ["select=*", "order=tanggal.asc,shift.asc", "limit=20000"];
@@ -196,10 +205,12 @@ const HPK = (() => {
   // Tanggal LOKAL (bukan UTC) — memperbaiki tanggal mundur sehari di WIB
   const isoLocal = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
   const esc = s => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  // hanya izinkan URL http(s) atau gambar data: — mencegah link "javascript:" (XSS) dari data server
+  const safeUrl = u => { u = String(u||"").trim(); return /^(https?:\/\/|data:image\/(png|jpe?g|webp);base64,)/i.test(u) ? u : ""; };
   const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
 
-  return { LOKASI, natCmp, cfg, setCfg, isDemo, call, login, logout, session, localMasters, saveLocalMasters, normMasters, DEFAULT_MASTERS, isoLocal, esc, num, uid, LS };
+  return { LOKASI, natCmp, safeUrl, cfg, setCfg, isDemo, call, login, logout, session, localMasters, saveLocalMasters, normMasters, DEFAULT_MASTERS, isoLocal, esc, num, uid, LS };
 })();
 
 /* ---------- penyimpanan IndexedDB (dipakai bersama app & dashboard mode demo) ---------- */
